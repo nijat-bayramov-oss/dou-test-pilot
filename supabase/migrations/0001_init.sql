@@ -546,7 +546,7 @@ begin
 end $$;
 
 create or replace function public.system_state()
-returns table (has_owner boolean, current_role public.member_role)
+returns table (has_owner boolean, user_role public.member_role)
 language sql
 stable
 security definer

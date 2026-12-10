@@ -44,7 +44,7 @@ export interface Ctx {
 
 const emptyState = (): AppState => ({
   identity: null,
-  system: { has_owner: false, current_role: null },
+  system: { has_owner: false, user_role: null },
   groups: [],
   pending: [],
   myRequests: [],
@@ -121,8 +121,8 @@ export function startApp(): void {
     }
 
     const [systemRows, groups] = await Promise.all([api.systemState(), api.groupsOverview()]);
-    const system = systemRows[0] ?? { has_owner: true, current_role: identity.role };
-    const role = system.current_role ?? identity.role;
+    const system = systemRows[0] ?? { has_owner: true, user_role: identity.role };
+    const role = system.user_role ?? identity.role;
     const staff = isStaff(role);
 
     const [pending, myRequests, members] = await Promise.all([

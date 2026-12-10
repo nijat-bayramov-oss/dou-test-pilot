@@ -55,7 +55,7 @@ export interface MemberRecord {
 
 export interface SystemState {
   has_owner: boolean;
-  current_role: Role | null;
+  user_role: Role | null;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
