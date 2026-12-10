@@ -52,13 +52,14 @@ function translateAuthError(message: string): string {
   }
 
   const map: Record<string, string> = {
-    'Invalid login credentials': 'Неверный email или пароль',
-    'Email not confirmed': 'Email не подтверждён. Проверьте почту.',
-    'User already registered': 'Пользователь с таким email уже зарегистрирован',
-    'Password should be at least 6 characters':
+    'invalid login credentials': 'Неверный email или пароль',
+    'email not confirmed': 'Email не подтверждён. Проверьте почту.',
+    'user already registered': 'Пользователь с таким email уже зарегистрирован',
+    'password should be at least 6 characters':
       'Пароль должен содержать не меньше 6 символов',
-    'Unable to validate email address: invalid format': 'Некорректный email',
-    'Email rate limit exceeded': 'Слишком много писем. Попробуйте позже.',
+    'unable to validate email address: invalid format': 'Некорректный email',
+    'email rate limit exceeded':
+      'Лимит писем встроенной почты Supabase исчерпан (2–3 в час). Для пилота подтверждение email нужно выключить в Supabase, тогда письма не отправляются вовсе.',
   };
-  return map[message] ?? message;
+  return map[message.trim().toLowerCase()] ?? message;
 }
