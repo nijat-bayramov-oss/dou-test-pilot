@@ -44,6 +44,13 @@ export async function signOut(): Promise<void> {
 }
 
 function translateAuthError(message: string): string {
+  // Supabase отклоняет служебные домены (example.com, test.com и подобные),
+  // зарезервированные для документации. Сообщение по умолчанию не объясняет причину.
+  const invalidEmail = message.match(/Email address "([^"]+)" is invalid/i);
+  if (invalidEmail) {
+    return `Supabase не принимает адрес ${invalidEmail[1]}: служебные домены вроде example.com запрещены. Укажите обычный домен, например mail.ru или yandex.ru.`;
+  }
+
   const map: Record<string, string> = {
     'Invalid login credentials': 'Неверный email или пароль',
     'Email not confirmed': 'Email не подтверждён. Проверьте почту.',
