@@ -1,0 +1,307 @@
+import { api } from '../lib/api';
+import { ROLE_LABELS, type Role } from '../lib/types';
+import { badge, button, el, formatDate } from '../ui/dom';
+import type { Ctx } from '../app';
+
+export function staffPage(ctx: Ctx): HTMLElement {
+  const identity = ctx.state.identity;
+  if (!identity) return el('div');
+
+  const isAdmin = identity.role === 'owner' || identity.role === 'admin';
+  const pendingCount = ctx.state.pending.length;
+
+  const tabs = el(
+    'nav',
+    { class: 'tabs tabs-lg' },
+    tabButton(ctx, 'groups', 'Группы'),
+    tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
+    isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
+  );
+
+  const body =
+    ctx.state.tab === 'requests'
+      ? requestsTab(ctx)
+      : ctx.state.tab === 'access' && isAdmin
+        ? accessTab(ctx)
+        : groupsTab(ctx);
+
+  return el('div', { class: 'stack' }, tabs, body);
+}
+
+function tabButton(ctx: Ctx, tab: 'groups' | 'requests' | 'access', label: string): HTMLElement {
+  return el(
+    'button',
+    {
+      type: 'button',
+      class: `tab${ctx.state.tab === tab ? ' is-active' : ''}`,
+      onclick: () => ctx.setTab(tab),
+    },
+    label,
+  );
+}
+
+function groupsTab(ctx: Ctx): HTMLElement {
+  const input = el('input', {
+    class: 'input',
+    type: 'text',
+    placeholder: 'Например, ПИ-21',
+    maxlength: '120',
+  });
+
+  const create = () =>
+    void ctx.run(async () => {
+      const value = input.value.trim();
+      if (value.length < 2) {
+        ctx.notify('Введите название группы', 'error');
+        return;
+      }
+      await api.createGroup(value);
+      input.value = '';
+      ctx.notify('Группа создана');
+      await ctx.refresh();
+    });
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') create();
+  });
+
+  const groups = ctx.state.groups;
+  const selected = ctx.state.selectedGroup;
+
+  return el(
+    'div',
+    { class: 'stack' },
+    el(
+      'div',
+      { class: 'card' },
+      el('h2', {}, 'Новая группа'),
+      el('div', { class: 'inline-form' }, input, button('Создать', create, 'primary')),
+    ),
+    el(
+      'div',
+      { class: 'card' },
+      el('h2', {}, 'Группы'),
+      groups.length === 0
+        ? el('p', { class: 'muted' }, 'Групп пока нет. Создайте первую.')
+        : el(
+            'table',
+            { class: 'table' },
+            el(
+              'thead',
+              {},
+              el(
+                'tr',
+                {},
+                el('th', {}, 'Название'),
+                el('th', {}, 'Статус'),
+                el('th', {}, 'Участников'),
+                el('th', {}, ''),
+              ),
+            ),
+            el(
+              'tbody',
+              {},
+              ...groups.map((group) =>
+                el(
+                  'tr',
+                  { class: group.status === 'archived' ? 'is-muted' : '' },
+                  el('td', {}, group.name),
+                  el(
+                    'td',
+                    {},
+                    group.status === 'active'
+                      ? badge('активна', 'ok')
+                      : badge('архив', 'neutral'),
+                  ),
+                  el('td', {}, String(group.members_count)),
+                  el(
+                    'td',
+                    { class: 'cell-actions' },
+                    button(
+                      'Участники',
+                      () => void ctx.selectGroup(group),
+                      'ghost',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+    ),
+    selected ? membersCard(ctx) : null,
+  );
+}
+
+function membersCard(ctx: Ctx): HTMLElement {
+  const selected = ctx.state.selectedGroup;
+  if (!selected) return el('div');
+
+  return el(
+    'div',
+    { class: 'card' },
+    el(
+      'div',
+      { class: 'card-head' },
+      el('h2', {}, 'Участники: ' + selected.name),
+      button('Закрыть', () => ctx.closeGroup(), 'ghost'),
+    ),
+    ctx.state.groupMembers.length === 0
+      ? el('p', { class: 'muted' }, 'В группе пока никто не состоит.')
+      : el(
+          'table',
+          { class: 'table' },
+          el(
+            'thead',
+            {},
+            el(
+              'tr',
+              {},
+              el('th', {}, 'ФИО'),
+              el('th', {}, 'Email'),
+              el('th', {}, 'Вступил'),
+            ),
+          ),
+          el(
+            'tbody',
+            {},
+            ...ctx.state.groupMembers.map((member) =>
+              el(
+                'tr',
+                {},
+                el('td', {}, member.full_name || '—'),
+                el('td', {}, member.email || '—'),
+                el('td', {}, formatDate(member.joined_at)),
+              ),
+            ),
+          ),
+        ),
+  );
+}
+
+function requestsTab(ctx: Ctx): HTMLElement {
+  const requests = ctx.state.pending;
+
+  return el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, 'Заявки на группы'),
+    requests.length === 0
+      ? el('p', { class: 'muted' }, 'Новых заявок нет.')
+      : el(
+          'ul',
+          { class: 'plain-list' },
+          ...requests.map((request) =>
+            el(
+              'li',
+              {},
+              el(
+                'div',
+                {},
+                el('span', { class: 'list-title' }, request.proposed_name),
+                el(
+                  'span',
+                  { class: 'muted small' },
+                  (request.student_name || request.student_email || 'учащийся') +
+                    ' · ' +
+                    formatDate(request.created_at),
+                ),
+              ),
+              el(
+                'div',
+                { class: 'row-actions' },
+                button(
+                  'Одобрить',
+                  () =>
+                    void ctx.run(async () => {
+                      await api.reviewRequest(request.id, true);
+                      ctx.notify('Заявка одобрена');
+                      await ctx.refresh();
+                    }),
+                  'primary',
+                ),
+                button(
+                  'Отклонить',
+                  () =>
+                    void ctx.run(async () => {
+                      await api.reviewRequest(request.id, false);
+                      ctx.notify('Заявка отклонена');
+                      await ctx.refresh();
+                    }),
+                  'danger',
+                ),
+              ),
+            ),
+          ),
+        ),
+  );
+}
+
+function accessTab(ctx: Ctx): HTMLElement {
+  const identity = ctx.state.identity;
+  if (!identity) return el('div');
+
+  const isOwner = identity.role === 'owner';
+  const roles: Role[] = isOwner
+    ? ['student', 'teacher', 'admin', 'owner']
+    : ['student', 'teacher'];
+
+  return el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, 'Доступы'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Преподаватель сначала регистрируется как учащийся, затем владелец или администратор повышает его роль. Роль владельца меняется только владельцем.',
+    ),
+    el(
+      'table',
+      { class: 'table' },
+      el(
+        'thead',
+        {},
+        el(
+          'tr',
+          {},
+          el('th', {}, 'ФИО'),
+          el('th', {}, 'Email'),
+          el('th', {}, 'Роль'),
+        ),
+      ),
+      el(
+        'tbody',
+        {},
+        ...ctx.state.members.map((member) => {
+          const select = el(
+            'select',
+            { class: 'select', disabled: member.user_id === identity.userId },
+            ...roles.map((role) =>
+              el(
+                'option',
+                { value: role, selected: role === member.role },
+                ROLE_LABELS[role],
+              ),
+            ),
+          );
+
+          select.addEventListener('change', () => {
+            const nextRole = select.value as Role;
+            void ctx.run(async () => {
+              await api.setRole(member.user_id, nextRole);
+              ctx.notify('Роль обновлена');
+              await ctx.refresh();
+            });
+          });
+
+          return el(
+            'tr',
+            {},
+            el('td', {}, member.full_name || '—'),
+            el('td', {}, member.email || '—'),
+            el('td', {}, select),
+          );
+        }),
+      ),
+    ),
+  );
+}
