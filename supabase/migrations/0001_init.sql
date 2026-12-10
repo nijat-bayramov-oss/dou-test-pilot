@@ -10,16 +10,16 @@ create extension if not exists pgcrypto;
 do $$
 begin
   if not exists (select 1 from pg_type where typname = 'member_role') then
-    create type public.member_role as enum ('owner', 'admin', 'teacher', 'student');
+    execute 'create type public.member_role as enum (''owner'', ''admin'', ''teacher'', ''student'')';
   end if;
   if not exists (select 1 from pg_type where typname = 'group_status') then
-    create type public.group_status as enum ('active', 'archived');
+    execute 'create type public.group_status as enum (''active'', ''archived'')';
   end if;
   if not exists (select 1 from pg_type where typname = 'membership_status') then
-    create type public.membership_status as enum ('active', 'removed');
+    execute 'create type public.membership_status as enum (''active'', ''removed'')';
   end if;
   if not exists (select 1 from pg_type where typname = 'request_status') then
-    create type public.request_status as enum ('pending', 'approved', 'rejected', 'withdrawn');
+    execute 'create type public.request_status as enum (''pending'', ''approved'', ''rejected'', ''withdrawn'')';
   end if;
 end $$;
 
