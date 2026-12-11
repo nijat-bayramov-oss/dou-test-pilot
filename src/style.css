@@ -1522,3 +1522,33 @@ p {
     break-inside: avoid;
   }
 }
+
+/* ---------- Разбор попытки ---------- */
+
+.review-card {
+  scroll-margin-top: 16px;
+}
+
+.review-question {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fbfdff;
+}
+
+.review-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.review-label {
+  color: var(--muted);
+}
+
+.table tr.is-selected td {
+  background: var(--accent-soft);
+}

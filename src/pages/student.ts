@@ -1,6 +1,14 @@
 import { api } from '../lib/api';
-import { examsApi, type AttemptPolicy, type StudentExam } from '../lib/exams';
-import { STATUS_LABELS, type GroupOverview } from '../lib/types';
+import {
+  examsApi,
+  KIND_LABELS,
+  type AttemptPolicy,
+  type MyAttempt,
+  type QuestionKind,
+  type ReviewRow,
+  type StudentExam,
+} from '../lib/exams';
+import { STATUS_LABELS, type GroupOverview, type Json } from '../lib/types';
 import { badge, button, el, formatDate } from '../ui/dom';
 import type { Ctx, StudentTab } from '../app';
 import { attemptPage } from './exam';
@@ -399,10 +407,80 @@ function resultsTab(ctx: Ctx): HTMLElement {
     );
   }
 
+  let current: MyAttempt | null = null;
+  let rows: ReviewRow[] | null = null;
+  let loading = false;
+  let failed: string | null = null;
+
+  const host = el('div', { class: 'stack' });
+
+  const render = (): void => {
+    const children: Node[] = [resultsList(attempts, current, open)];
+
+    if (current) {
+      children.push(
+        reviewCard({
+          attempt: current,
+          rows,
+          loading,
+          failed,
+          onClose: () => {
+            current = null;
+            rows = null;
+            failed = null;
+            render();
+          },
+        }),
+      );
+    }
+
+    host.replaceChildren(...children);
+  };
+
+  const open = (attempt: MyAttempt): void => {
+    current = attempt;
+    rows = null;
+    loading = true;
+    failed = null;
+    render();
+
+    void examsApi
+      .reviewAttempt(attempt.attempt_id)
+      .then((result) => {
+        if (current?.attempt_id !== attempt.attempt_id) return;
+        rows = result;
+        loading = false;
+        render();
+        host
+          .querySelector('.review-card')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      })
+      .catch((error: unknown) => {
+        if (current?.attempt_id !== attempt.attempt_id) return;
+        loading = false;
+        failed = error instanceof Error ? error.message : String(error);
+        render();
+      });
+  };
+
+  render();
+  return host;
+}
+
+function resultsList(
+  attempts: MyAttempt[],
+  current: MyAttempt | null,
+  onOpen: (attempt: MyAttempt) => void,
+): HTMLElement {
   return el(
     'div',
     { class: 'card' },
     el('h2', {}, 'Мои результаты'),
+    el(
+      'p',
+      { class: 'muted small' },
+      'Нажмите «Разбор», чтобы увидеть свои ответы, правильные варианты и начисленные баллы.',
+    ),
     el(
       'table',
       { class: 'table' },
@@ -417,6 +495,7 @@ function resultsTab(ctx: Ctx): HTMLElement {
           el('th', {}, 'Статус'),
           el('th', {}, 'Баллы'),
           el('th', {}, 'Завершена'),
+          el('th', {}, ''),
         ),
       ),
       el(
@@ -425,7 +504,7 @@ function resultsTab(ctx: Ctx): HTMLElement {
         ...attempts.map((attempt) =>
           el(
             'tr',
-            {},
+            { class: current?.attempt_id === attempt.attempt_id ? 'is-selected' : null },
             el(
               'td',
               {},
@@ -446,9 +525,138 @@ function resultsTab(ctx: Ctx): HTMLElement {
               attempt.score === null ? '—' : attempt.score + ' / ' + (attempt.max_score ?? 0),
             ),
             el('td', {}, attempt.submitted_at ? formatDate(attempt.submitted_at) : '—'),
+            el(
+              'td',
+              {},
+              attempt.status === 'submitted'
+                ? button('Разбор', () => onOpen(attempt), 'ghost')
+                : el('span', { class: 'muted small' }, '—'),
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+interface ReviewProps {
+  attempt: MyAttempt;
+  rows: ReviewRow[] | null;
+  loading: boolean;
+  failed: string | null;
+  onClose: () => void;
+}
+
+function reviewCard(props: ReviewProps): HTMLElement {
+  const { attempt, rows, loading, failed, onClose } = props;
+
+  const head = el(
+    'div',
+    { class: 'card-head' },
+    el(
+      'div',
+      {},
+      el('h2', {}, 'Разбор: ' + attempt.exam_title),
+      el(
+        'p',
+        { class: 'muted small' },
+        'Попытка №' +
+          attempt.attempt_no +
+          ' · баллы: ' +
+          (attempt.score ?? 0) +
+          ' / ' +
+          (attempt.max_score ?? 0) +
+          (attempt.submitted_at ? ' · завершена ' + formatDate(attempt.submitted_at) : ''),
+      ),
+    ),
+    button('Закрыть', onClose, 'ghost'),
+  );
+
+  if (loading) {
+    return el(
+      'div',
+      { class: 'card review-card' },
+      head,
+      el('p', { class: 'muted' }, 'Загрузка разбора…'),
+    );
+  }
+
+  if (failed) {
+    return el(
+      'div',
+      { class: 'card review-card' },
+      head,
+      el('p', { class: 'form-error' }, failed),
+    );
+  }
+
+  if (!rows) return el('div', { class: 'card review-card' }, head);
+
+  return el(
+    'div',
+    { class: 'card review-card' },
+    head,
+    el(
+      'div',
+      { class: 'stack' },
+      ...rows.map((row) => reviewRow(row)),
+    ),
+  );
+}
+
+function reviewRow(row: ReviewRow): HTMLElement {
+  return el(
+    'div',
+    { class: 'review-question' },
+    el(
+      'div',
+      { class: 'row-between' },
+      el(
+        'div',
+        {},
+        el('span', { class: 'list-title' }, row.prompt),
+        el('span', { class: 'muted small' }, KIND_LABELS[row.kind]),
+      ),
+      el(
+        'span',
+        { class: 'row-actions' },
+        badge(row.awarded + ' / ' + row.points, row.is_correct ? 'ok' : 'warn'),
+        row.is_correct ? badge('верно', 'ok') : badge('неверно', 'warn'),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'review-answers' },
+      el(
+        'span',
+        {},
+        el('span', { class: 'review-label' }, 'Ваш ответ: '),
+        answerText(row.kind, row.answer, row.options),
+      ),
+      el(
+        'span',
+        {},
+        el('span', { class: 'review-label' }, 'Правильный ответ: '),
+        answerText(row.kind, row.correct, row.options),
+      ),
+    ),
+  );
+}
+
+function answerText(kind: QuestionKind, value: Json, options: string[]): string {
+  if (value === null || value === undefined) return '—';
+
+  if (kind === 'text') {
+    const text = String(value);
+    return text.length > 0 ? text : '—';
+  }
+
+  if (kind === 'single') {
+    const index = Number(value);
+    return options[index] ?? String(value);
+  }
+
+  const list = Array.isArray(value) ? value : [];
+  if (list.length === 0) return '—';
+  return list.map((entry) => options[Number(entry)] ?? String(entry)).join(', ');
 }
