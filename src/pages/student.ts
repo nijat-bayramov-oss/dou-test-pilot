@@ -207,6 +207,11 @@ function sectionAvailable(groups: GroupOverview[], ctx: Ctx): HTMLElement {
     'div',
     { class: 'card' },
     el('h2', {}, 'Доступные группы'),
+    el(
+      'p',
+      { class: 'muted small' },
+      'Вступление в существующую группу открывает доступ сразу. Заявка ниже нужна для группы, которой ещё нет в списке.',
+    ),
     groups.length === 0
       ? el('p', { class: 'muted' }, 'Пока нет активных групп, куда можно вступить.')
       : el(

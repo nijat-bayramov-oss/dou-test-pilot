@@ -570,7 +570,7 @@ function editorView(ctx: Ctx, editor: NonNullable<Ctx['state']['editor']>): HTML
           ),
     ),
     isDraft ? questionPicker(ctx, editor) : snapshotList(editor),
-    attemptsCard(editor),
+    attemptsCard(ctx, editor),
   );
 }
 
@@ -676,11 +676,16 @@ function snapshotList(editor: NonNullable<Ctx['state']['editor']>): HTMLElement 
   );
 }
 
-function attemptsCard(editor: NonNullable<Ctx['state']['editor']>): HTMLElement {
+function attemptsCard(ctx: Ctx, editor: NonNullable<Ctx['state']['editor']>): HTMLElement {
   return el(
     'div',
     { class: 'card' },
-    el('h2', {}, 'Попытки учащихся'),
+    el(
+      'div',
+      { class: 'card-head' },
+      el('h2', {}, 'Попытки учащихся'),
+      button('Обновить', () => void ctx.refresh(), 'ghost'),
+    ),
     editor.attempts.length === 0
       ? el('p', { class: 'muted' }, 'Пока никто не сдавал этот экзамен.')
       : el(
