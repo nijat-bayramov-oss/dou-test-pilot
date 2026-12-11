@@ -3,6 +3,7 @@ import { ROLE_LABELS, type Role } from '../lib/types';
 import { badge, button, el, formatDate } from '../ui/dom';
 import type { Ctx, Tab } from '../app';
 import { bankTab, examsTab } from './bank';
+import { gradebookTab } from './gradebook';
 
 export function staffPage(ctx: Ctx): HTMLElement {
   const identity = ctx.state.identity;
@@ -17,6 +18,7 @@ export function staffPage(ctx: Ctx): HTMLElement {
     tabButton(ctx, 'groups', 'Группы'),
     tabButton(ctx, 'questions', 'Банк вопросов'),
     tabButton(ctx, 'exams', 'Экзамены'),
+    tabButton(ctx, 'gradebook', 'Ведомость'),
     tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
     isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
   );
@@ -26,11 +28,13 @@ export function staffPage(ctx: Ctx): HTMLElement {
       ? bankTab(ctx)
       : ctx.state.tab === 'exams'
         ? examsTab(ctx)
-        : ctx.state.tab === 'requests'
-          ? requestsTab(ctx)
-          : ctx.state.tab === 'access' && isAdmin
-            ? accessTab(ctx)
-            : groupsTab(ctx);
+        : ctx.state.tab === 'gradebook'
+          ? gradebookTab(ctx)
+          : ctx.state.tab === 'requests'
+            ? requestsTab(ctx)
+            : ctx.state.tab === 'access' && isAdmin
+              ? accessTab(ctx)
+              : groupsTab(ctx);
 
   return el('div', { class: 'stack' }, tabs, body);
 }
@@ -208,7 +212,9 @@ function requestsTab(ctx: Ctx): HTMLElement {
                 el(
                   'span',
                   { class: 'muted small' },
-                  (request.student_name || request.student_email || 'учащийся') +
+                  (request.target_group_id ? 'вступление в группу' : 'новая группа') +
+                    ' · ' +
+                    (request.student_name || request.student_email || 'учащийся') +
                     ' · ' +
                     formatDate(request.created_at),
                 ),

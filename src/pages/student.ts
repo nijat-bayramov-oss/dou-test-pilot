@@ -25,7 +25,7 @@ export function studentPage(ctx: Ctx): HTMLElement {
           el(
             'p',
             { class: 'muted' },
-            'Вступите в существующую группу или предложите своё название — преподаватель рассмотрит заявку.',
+            'Подайте заявку на вступление в существующую группу или предложите своё название — преподаватель рассмотрит её.',
           ),
         ),
     sectionAvailable(available, ctx),
@@ -210,10 +210,10 @@ function sectionAvailable(groups: GroupOverview[], ctx: Ctx): HTMLElement {
     el(
       'p',
       { class: 'muted small' },
-      'Вступление в существующую группу открывает доступ сразу. Заявка ниже нужна для группы, которой ещё нет в списке.',
+      'Вступление в группу — по заявке: преподаватель одобряет её в разделе «Заявки». До одобрения экзамены группы не видны.',
     ),
     groups.length === 0
-      ? el('p', { class: 'muted' }, 'Пока нет активных групп, куда можно вступить.')
+      ? el('p', { class: 'muted' }, 'Пока нет активных групп, куда можно подать заявку.')
       : el(
           'ul',
           { class: 'plain-list' },
@@ -227,16 +227,20 @@ function sectionAvailable(groups: GroupOverview[], ctx: Ctx): HTMLElement {
                 el('span', { class: 'list-title' }, group.name),
                 el('span', { class: 'muted small' }, 'участников: ' + group.members_count),
               ),
-              button(
-                'Вступить',
-                () =>
-                  void ctx.run(async () => {
-                    await api.joinGroup(group.id);
-                    ctx.notify('Вы вступили в группу «' + group.name + '»');
-                    await ctx.refresh();
-                  }),
-                'primary',
-              ),
+              group.has_pending
+                ? badge('Заявка на рассмотрении', 'warn')
+                : button(
+                    'Подать заявку',
+                    () =>
+                      void ctx.run(async () => {
+                        await api.joinGroup(group.id);
+                        ctx.notify(
+                          'Заявка отправлена. Доступ откроется после одобрения преподавателем.',
+                        );
+                        await ctx.refresh();
+                      }),
+                    'primary',
+                  ),
             ),
           ),
         ),
@@ -297,11 +301,37 @@ function sectionMyRequests(ctx: Ctx): HTMLElement {
             'div',
             {},
             el('span', { class: 'list-title' }, request.proposed_name),
-            el('span', { class: 'muted small' }, 'от ' + formatDate(request.created_at)),
+            el(
+              'span',
+              { class: 'muted small' },
+              (request.target_group_id ? 'вступление в группу' : 'новая группа') +
+                ' · от ' +
+                formatDate(request.created_at),
+            ),
           ),
-          badge(
-            STATUS_LABELS[request.status],
-            request.status === 'approved' ? 'ok' : request.status === 'rejected' ? 'warn' : 'neutral',
+          el(
+            'span',
+            { class: 'row-actions' },
+            badge(
+              STATUS_LABELS[request.status],
+              request.status === 'approved'
+                ? 'ok'
+                : request.status === 'rejected'
+                  ? 'warn'
+                  : 'neutral',
+            ),
+            request.status === 'pending'
+              ? button(
+                  'Отозвать',
+                  () =>
+                    void ctx.run(async () => {
+                      await api.withdrawRequest(request.id);
+                      ctx.notify('Заявка отозвана');
+                      await ctx.refresh();
+                    }),
+                  'ghost',
+                )
+              : null,
           ),
         ),
       ),

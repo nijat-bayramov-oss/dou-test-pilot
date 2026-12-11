@@ -16,14 +16,18 @@ interface QuestionShape {
   correct: Json;
 }
 
-function selectableGroups(ctx: Ctx) {
+export function selectableGroups(ctx: Ctx) {
   const role = ctx.state.identity?.role ?? 'student';
   return ctx.state.groups.filter(
     (group) => group.status === 'active' && (group.is_owner || role === 'owner' || role === 'admin'),
   );
 }
 
-function groupSelector(ctx: Ctx, groups: { id: string; name: string }[]): HTMLElement {
+export function groupSelector(
+  ctx: Ctx,
+  groups: { id: string; name: string }[],
+  hint = 'Банк вопросов и экзамены принадлежат конкретной группе: учащиеся других групп их не видят.',
+): HTMLElement {
   const current = ctx.state.activeGroupId ?? groups[0]?.id ?? '';
 
   const select = el(
@@ -47,7 +51,7 @@ function groupSelector(ctx: Ctx, groups: { id: string; name: string }[]): HTMLEl
     el(
       'p',
       { class: 'muted small' },
-      'Банк вопросов и экзамены принадлежат конкретной группе: учащиеся других групп их не видят.',
+      hint,
     ),
   );
 }

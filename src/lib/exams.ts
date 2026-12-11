@@ -115,6 +115,53 @@ export interface ReviewRow {
   is_correct: boolean;
 }
 
+export interface GradebookAttempt {
+  attempt_id: string;
+  attempt_no: number;
+  status: AttemptStatus;
+  score: number | null;
+  max_score: number | null;
+  started_at: string;
+  submitted_at: string | null;
+}
+
+export interface GradebookCell {
+  exam_id: string;
+  score: number | null;
+  attempts_count: number;
+  in_progress: boolean;
+  last_submitted_at: string | null;
+  attempts: GradebookAttempt[];
+}
+
+export interface GradebookStudent {
+  user_id: string;
+  full_name: string;
+  email: string | null;
+  cells: GradebookCell[];
+  total_score: number;
+  total_max: number;
+  average_percent: number | null;
+}
+
+export interface GradebookExam {
+  id: string;
+  title: string;
+  published_at: string | null;
+  max_score: number;
+  policy: AttemptPolicy;
+  status: ExamStatus;
+  submitted_count: number;
+  average_percent: number | null;
+}
+
+export interface Gradebook {
+  group_id: string;
+  group_name: string;
+  exams: GradebookExam[];
+  students: GradebookStudent[];
+}
+
 export interface SaveQuestionInput {
   groupId: string;
   id?: string | null;
@@ -211,4 +258,6 @@ export const examsApi = {
 
   reviewAttempt: (attemptId: string) =>
     rpc<ReviewRow[]>('attempt_review', { p_attempt_id: attemptId }),
+
+  gradebook: (groupId: string) => rpc<Gradebook>('group_gradebook', { p_group_id: groupId }),
 };

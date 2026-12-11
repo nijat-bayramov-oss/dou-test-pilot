@@ -18,6 +18,7 @@ export interface GroupOverview {
   members_count: number;
   is_member: boolean;
   is_owner: boolean;
+  has_pending: boolean;
 }
 
 export interface PendingRequest {
@@ -33,6 +34,7 @@ export interface PendingRequest {
 export interface MyRequest {
   id: string;
   proposed_name: string;
+  target_group_id: string | null;
   status: RequestStatus;
   created_at: string;
   reviewed_at: string | null;

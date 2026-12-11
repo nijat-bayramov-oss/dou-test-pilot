@@ -16,6 +16,7 @@ import {
   type BankQuestion,
   type ExamAttemptRow,
   type ExamSummary,
+  type Gradebook,
   type MyAttempt,
   type StudentExam,
   type TeacherQuestion,
@@ -27,7 +28,7 @@ import { studentPage } from './pages/student';
 import { staffPage } from './pages/staff';
 import { stopAttemptTimer } from './pages/exam';
 
-export type Tab = 'groups' | 'questions' | 'exams' | 'requests' | 'access';
+export type Tab = 'groups' | 'questions' | 'exams' | 'gradebook' | 'requests' | 'access';
 
 export interface ExamEditor {
   exam: ExamSummary;
@@ -57,6 +58,7 @@ export interface AppState {
   questions: BankQuestion[];
   exams: ExamSummary[];
   editor: ExamEditor | null;
+  gradebook: Gradebook | null;
   studentExams: StudentExam[];
   myAttempts: MyAttempt[];
   attempt: ActiveAttempt | null;
@@ -93,6 +95,7 @@ const emptyState = (): AppState => ({
   questions: [],
   exams: [],
   editor: null,
+  gradebook: null,
   studentExams: [],
   myAttempts: [],
   attempt: null,
@@ -122,6 +125,7 @@ export function startApp(): void {
       state.editor = null;
       state.questions = [];
       state.exams = [];
+      state.gradebook = null;
       void reload(true);
     },
     setActiveGroup: async (groupId) => {
@@ -129,6 +133,7 @@ export function startApp(): void {
       state.questions = [];
       state.exams = [];
       state.editor = null;
+      state.gradebook = null;
       await reload(true);
     },
     selectGroup: async (group) => {
@@ -263,10 +268,14 @@ export function startApp(): void {
             }
           }
         }
+        if (state.activeGroupId && state.tab === 'gradebook') {
+          state.gradebook = await examsApi.gradebook(state.activeGroupId);
+        }
       } else {
         state.pending = [];
         state.members = [];
         state.tab = 'groups';
+        state.gradebook = null;
 
         const [myRequests, exams, attempts] = await Promise.all([
           api.myRequests(),

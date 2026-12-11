@@ -35,6 +35,7 @@ export const api = {
 
   myRequests: () => rpc<MyRequest[]>('my_requests'),
   requestGroup: (name: string) => rpc<string>('request_group', { p_name: name }),
+  withdrawRequest: (id: string) => rpc<null>('withdraw_request', { p_request_id: id }),
 
   pendingRequests: () => rpc<PendingRequest[]>('pending_requests'),
   reviewRequest: (id: string, approve: boolean) =>
