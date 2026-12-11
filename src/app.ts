@@ -28,6 +28,11 @@ import {
   type AttendanceMatrix,
   type MyAttendanceRow,
 } from './lib/attendance';
+import {
+  scheduleApi,
+  type MyScheduleRow,
+  type ScheduleRow,
+} from './lib/schedule';
 import { APP_SUBTITLE, APP_TITLE } from './lib/config';
 import { badge, button, el, toast } from './ui/dom';
 import { authPage } from './pages/auth';
@@ -41,10 +46,17 @@ export type Tab =
   | 'exams'
   | 'gradebook'
   | 'attendance'
+  | 'schedule'
   | 'analytics'
   | 'requests'
   | 'access';
-export type StudentTab = 'exams' | 'group' | 'requests' | 'results' | 'attendance';
+export type StudentTab =
+  | 'exams'
+  | 'schedule'
+  | 'group'
+  | 'requests'
+  | 'results'
+  | 'attendance';
 
 export interface ExamEditor {
   exam: ExamSummary;
@@ -77,10 +89,12 @@ export interface AppState {
   editor: ExamEditor | null;
   gradebook: Gradebook | null;
   attendance: AttendanceMatrix | null;
+  schedule: ScheduleRow[] | null;
   analytics: Analytics | null;
   studentExams: StudentExam[];
   myAttempts: MyAttempt[];
   myAttendance: MyAttendanceRow[];
+  mySchedule: MyScheduleRow[];
   attempt: ActiveAttempt | null;
 }
 
@@ -119,10 +133,12 @@ const emptyState = (): AppState => ({
   editor: null,
   gradebook: null,
   attendance: null,
+  schedule: null,
   analytics: null,
   studentExams: [],
   myAttempts: [],
   myAttendance: [],
+  mySchedule: [],
   attempt: null,
 });
 
@@ -155,6 +171,7 @@ export function startApp(): void {
       state.exams = [];
       state.gradebook = null;
       state.attendance = null;
+      state.schedule = null;
       state.analytics = null;
       void reload(true);
     },
@@ -169,6 +186,7 @@ export function startApp(): void {
       state.editor = null;
       state.gradebook = null;
       state.attendance = null;
+      state.schedule = null;
       state.analytics = null;
       await reload(true);
     },
@@ -332,6 +350,10 @@ export function startApp(): void {
           state.attendance = await attendanceApi.matrix(state.activeGroupId);
         }
 
+        if (state.activeGroupId && state.tab === 'schedule') {
+          state.schedule = await scheduleApi.list(state.activeGroupId);
+        }
+
         if (state.activeGroupId && state.tab === 'analytics') {
           state.analytics = await examsApi.analytics(state.activeGroupId);
         }
@@ -340,13 +362,15 @@ export function startApp(): void {
         state.members = [];
         state.gradebook = null;
         state.attendance = null;
+        state.schedule = null;
         state.analytics = null;
 
-        const [myRequests, exams, attempts, attendance] = await Promise.all([
+        const [myRequests, exams, attempts, attendance, schedule] = await Promise.all([
           api.myRequests(),
           examsApi.studentExams(),
           examsApi.myAttempts(),
           attendanceApi.mine().catch((): MyAttendanceRow[] => []),
+          scheduleApi.mine().catch((): MyScheduleRow[] => []),
         ]);
 
         if (seq !== reloadSeq) return;
@@ -355,6 +379,7 @@ export function startApp(): void {
         state.studentExams = exams;
         state.myAttempts = attempts;
         state.myAttendance = attendance;
+        state.mySchedule = schedule;
       }
 
       if (seq !== reloadSeq) return;

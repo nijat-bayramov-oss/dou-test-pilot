@@ -5,6 +5,7 @@ import { badge, button, el, formatDate } from '../ui/dom';
 import type { Ctx, StudentTab } from '../app';
 import { attemptPage } from './exam';
 import { studentAttendanceTab } from './attendance';
+import { studentScheduleTab } from './schedule';
 
 export function studentPage(ctx: Ctx): HTMLElement {
   if (ctx.state.attempt) return attemptPage(ctx);
@@ -19,6 +20,7 @@ function studentTabs(ctx: Ctx): HTMLElement {
     'nav',
     { class: 'tabs tabs-lg' },
     studentTabButton(ctx, 'exams', 'Экзамены'),
+    studentTabButton(ctx, 'schedule', 'Расписание'),
     studentTabButton(ctx, 'group', 'Моя группа'),
     studentTabButton(ctx, 'requests', pending > 0 ? `Заявки (${pending})` : 'Заявки'),
     studentTabButton(ctx, 'results', 'Результаты'),
@@ -40,6 +42,8 @@ function studentTabButton(ctx: Ctx, tab: StudentTab, label: string): HTMLElement
 
 function studentBody(ctx: Ctx): HTMLElement {
   switch (ctx.state.studentTab) {
+    case 'schedule':
+      return studentScheduleTab(ctx);
     case 'group':
       return groupTab(ctx);
     case 'requests':

@@ -1416,3 +1416,109 @@ p {
     break-inside: avoid;
   }
 }
+
+/* ---------- Расписание ---------- */
+
+.schedule-form {
+  align-items: flex-end;
+}
+
+.schedule-section + .schedule-section {
+  margin-top: 16px;
+}
+
+.schedule-section-title {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.schedule-row {
+  display: grid;
+  grid-template-columns: 120px 72px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.schedule-row:first-child {
+  border-top: none;
+}
+
+.schedule-row.is-today {
+  background: var(--accent-soft);
+  border: 1px solid #cfe6f0;
+}
+
+.schedule-date {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.schedule-day {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-weekday {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.schedule-time {
+  font-weight: 700;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.schedule-main .list-title {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .schedule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'date time'
+      'main main';
+    gap: 4px 12px;
+  }
+
+  .schedule-date {
+    grid-area: date;
+  }
+
+  .schedule-time {
+    grid-area: time;
+    justify-self: end;
+  }
+
+  .schedule-main {
+    grid-area: main;
+  }
+}
+
+@media print {
+  .schedule-row {
+    break-inside: avoid;
+  }
+}

@@ -5,6 +5,7 @@ import type { Ctx, Tab } from '../app';
 import { bankTab, examsTab } from './bank';
 import { gradebookTab } from './gradebook';
 import { attendanceTab } from './attendance';
+import { scheduleTab } from './schedule';
 import { analyticsTab } from './analytics';
 
 export function staffPage(ctx: Ctx): HTMLElement {
@@ -22,29 +23,36 @@ export function staffPage(ctx: Ctx): HTMLElement {
     tabButton(ctx, 'exams', 'Экзамены'),
     tabButton(ctx, 'gradebook', 'Ведомость'),
     tabButton(ctx, 'attendance', 'Посещаемость'),
+    tabButton(ctx, 'schedule', 'Расписание'),
     tabButton(ctx, 'analytics', 'Аналитика'),
     tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
     isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
   );
 
-  const body =
-    ctx.state.tab === 'questions'
-      ? bankTab(ctx)
-      : ctx.state.tab === 'exams'
-        ? examsTab(ctx)
-        : ctx.state.tab === 'gradebook'
-          ? gradebookTab(ctx)
-          : ctx.state.tab === 'attendance'
-            ? attendanceTab(ctx)
-            : ctx.state.tab === 'analytics'
-              ? analyticsTab(ctx)
-              : ctx.state.tab === 'requests'
-              ? requestsTab(ctx)
-              : ctx.state.tab === 'access' && isAdmin
-                ? accessTab(ctx)
-                : groupsTab(ctx);
+  return el('div', { class: 'stack' }, tabs, staffBody(ctx, isAdmin));
+}
 
-  return el('div', { class: 'stack' }, tabs, body);
+function staffBody(ctx: Ctx, isAdmin: boolean): HTMLElement {
+  switch (ctx.state.tab) {
+    case 'questions':
+      return bankTab(ctx);
+    case 'exams':
+      return examsTab(ctx);
+    case 'gradebook':
+      return gradebookTab(ctx);
+    case 'attendance':
+      return attendanceTab(ctx);
+    case 'schedule':
+      return scheduleTab(ctx);
+    case 'analytics':
+      return analyticsTab(ctx);
+    case 'requests':
+      return requestsTab(ctx);
+    case 'access':
+      return isAdmin ? accessTab(ctx) : groupsTab(ctx);
+    default:
+      return groupsTab(ctx);
+  }
 }
 
 function tabButton(ctx: Ctx, tab: Tab, label: string): HTMLElement {

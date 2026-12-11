@@ -5,7 +5,9 @@ export type AttendanceStatus = 'present' | 'late' | 'absent' | 'excused' | 'sick
 export interface AttendanceLesson {
   id: string;
   lesson_date: string;
+  starts_at: string | null;
   topic: string;
+  room: string;
   present_count: number;
   absent_count: number;
 }
@@ -109,6 +111,8 @@ export const attendanceApi = {
       p_group_id: groupId,
       p_date: date,
       p_topic: topic,
+      p_start_time: null,
+      p_room: '',
     }),
 
   deleteLesson: (lessonId: string) =>

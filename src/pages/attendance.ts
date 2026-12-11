@@ -264,7 +264,11 @@ function lessonHead(ctx: Ctx, lesson: AttendanceLesson, studentsCount: number): 
     'th',
     { class: 'lesson-col', scope: 'col' },
     el('span', { class: 'cell-title' }, formatLessonDate(lesson.lesson_date)),
+    lesson.starts_at
+      ? el('span', { class: 'cell-sub' }, lesson.starts_at.slice(0, 5))
+      : null,
     lesson.topic ? el('span', { class: 'cell-sub' }, lesson.topic) : null,
+    lesson.room ? el('span', { class: 'cell-sub' }, 'ауд. ' + lesson.room) : null,
     el(
       'span',
       { class: 'cell-sub' },
