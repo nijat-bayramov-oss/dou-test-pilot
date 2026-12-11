@@ -48,6 +48,18 @@ export interface GroupMember {
   status: MembershipStatus;
 }
 
+export interface GroupInvite {
+  id: string;
+  email: string;
+  full_name: string;
+  created_at: string;
+}
+
+export interface ImportInvitesResult {
+  added: number;
+  invited: number;
+}
+
 export interface MemberRecord {
   user_id: string;
   full_name: string | null;

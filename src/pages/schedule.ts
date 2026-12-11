@@ -8,7 +8,7 @@ import {
   type MyScheduleRow,
   type ScheduleRow,
 } from '../lib/schedule';
-import { badge, button, el } from '../ui/dom';
+import { badge, button, confirmDialog, el } from '../ui/dom';
 import { groupSelector, selectableGroups } from './bank';
 
 // ---------------------------------------------------------------------------
@@ -144,7 +144,7 @@ function lessonForm(
     el(
       'p',
       { class: 'muted small' },
-      'На одну дату приходится одно занятие. Время и аудиторию можно не заполнять — тогда в расписании будет только дата и тема.',
+      'В один день можно добавить несколько занятий: укажите разное время. Полностью одинаковые записи не сохраняются.',
     ),
     el(
       'div',
@@ -274,13 +274,21 @@ function teacherRow(
           type: 'button',
           class: 'mini-btn is-danger',
           onclick: () => {
-            if (!window.confirm('Удалить занятие от ' + formatLessonDate(row.lesson_date) + '?')) {
-              return;
-            }
-            void ctx.run(async () => {
-              await scheduleApi.remove(row.id);
-              ctx.notify('Занятие удалено');
-              await ctx.refresh();
+            void confirmDialog({
+              title: 'Удалить занятие?',
+              message:
+                'Занятие от ' +
+                formatLessonDate(row.lesson_date) +
+                ' исчезнет из расписания и журнала посещаемости. Отметки, сделанные на этом занятии, тоже удалятся.',
+              confirmLabel: 'Удалить',
+              danger: true,
+            }).then((confirmed) => {
+              if (!confirmed) return;
+              void ctx.run(async () => {
+                await scheduleApi.remove(row.id);
+                ctx.notify('Занятие удалено');
+                await ctx.refresh();
+              });
             });
           },
         },

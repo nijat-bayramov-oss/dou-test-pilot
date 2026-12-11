@@ -11,7 +11,7 @@ import {
   type AttendanceMatrix,
   type AttendanceStatus,
 } from '../lib/attendance';
-import { badge, button, el } from '../ui/dom';
+import { badge, button, confirmDialog, el } from '../ui/dom';
 import { groupSelector, selectableGroups } from './bank';
 
 // ---------------------------------------------------------------------------
@@ -102,7 +102,7 @@ function lessonForm(ctx: Ctx, groupId: string): HTMLElement {
     el(
       'p',
       { class: 'muted small' },
-      'Дата — колонка журнала. На одну дату приходится одно занятие; его можно удалить и создать заново.',
+      'Дата — колонка журнала. В один день можно добавить несколько занятий; время и аудиторию удобнее указывать в разделе «Расписание».',
     ),
     el(
       'div',
@@ -299,13 +299,21 @@ function lessonHead(ctx: Ctx, lesson: AttendanceLesson, studentsCount: number): 
           class: 'mini-btn is-danger',
           title: 'Удалить занятие',
           onclick: () => {
-            if (!window.confirm('Удалить занятие от ' + formatLessonDate(lesson.lesson_date) + '?')) {
-              return;
-            }
-            void ctx.run(async () => {
-              await attendanceApi.deleteLesson(lesson.id);
-              ctx.notify('Занятие удалено');
-              await ctx.refresh();
+            void confirmDialog({
+              title: 'Удалить занятие?',
+              message:
+                'Занятие от ' +
+                formatLessonDate(lesson.lesson_date) +
+                ' исчезнет из журнала и расписания. Отметки посещаемости за этот день тоже удалятся.',
+              confirmLabel: 'Удалить',
+              danger: true,
+            }).then((confirmed) => {
+              if (!confirmed) return;
+              void ctx.run(async () => {
+                await attendanceApi.deleteLesson(lesson.id);
+                ctx.notify('Занятие удалено');
+                await ctx.refresh();
+              });
             });
           },
         },

@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase';
 import {
   isStaff,
   ROLE_LABELS,
+  type GroupInvite,
   type GroupMember,
   type GroupOverview,
   type Identity,
@@ -83,6 +84,7 @@ export interface AppState {
   studentTab: StudentTab;
   selectedGroup: GroupOverview | null;
   groupMembers: GroupMember[];
+  groupInvites: GroupInvite[];
   activeGroupId: string | null;
   questions: BankQuestion[];
   exams: ExamSummary[];
@@ -127,6 +129,7 @@ const emptyState = (): AppState => ({
   studentTab: 'exams',
   selectedGroup: null,
   groupMembers: [],
+  groupInvites: [],
   activeGroupId: null,
   questions: [],
   exams: [],
@@ -166,6 +169,7 @@ export function startApp(): void {
       state.tab = tab;
       state.selectedGroup = null;
       state.groupMembers = [];
+      state.groupInvites = [];
       state.editor = null;
       state.questions = [];
       state.exams = [];
@@ -193,9 +197,15 @@ export function startApp(): void {
     selectGroup: async (group) => {
       state.selectedGroup = group;
       state.groupMembers = [];
+      state.groupInvites = [];
       paint();
       try {
-        state.groupMembers = await api.groupMembers(group.id);
+        const [members, invites] = await Promise.all([
+          api.groupMembers(group.id),
+          api.groupInvites(group.id),
+        ]);
+        state.groupMembers = members;
+        state.groupInvites = invites;
       } catch (error) {
         toast(errorText(error), 'error');
       }
@@ -204,6 +214,7 @@ export function startApp(): void {
     closeGroup: () => {
       state.selectedGroup = null;
       state.groupMembers = [];
+      state.groupInvites = [];
       paint();
     },
     openExam: async (examId) => {
@@ -275,6 +286,15 @@ export function startApp(): void {
         Object.assign(state, emptyState());
         if (shouldPaint) paint();
         return;
+      }
+
+      // Приглашение преподавателя срабатывает при первом входе с этим email.
+      const claimed = await api.claimInvites().catch(() => 0);
+
+      if (seq !== reloadSeq) return;
+
+      if (claimed > 0) {
+        toast('Вы добавлены в группу по приглашению преподавателя');
       }
 
       const [systemRows, groups] = await Promise.all([api.systemState(), api.groupsOverview()]);

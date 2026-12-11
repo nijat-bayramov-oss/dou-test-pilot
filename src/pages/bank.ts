@@ -7,7 +7,13 @@ import {
   type AttemptPolicy,
   type QuestionKind,
 } from '../lib/exams';
-import { badge, button, el, formatDate } from '../ui/dom';
+import { badge, button, confirmDialog, el, formatDate, messageDialog } from '../ui/dom';
+import {
+  QUESTION_IMPORT_HINT,
+  downloadQuestionTemplate,
+  parseQuestions,
+  readSheet,
+} from '../lib/importing';
 import type { Json } from '../lib/types';
 
 interface QuestionShape {
@@ -130,7 +136,7 @@ export function bankTab(ctx: Ctx): HTMLElement {
     { class: 'stack' },
     groupSelector(ctx, groups),
     questionForm(ctx, groupId),
-    questionList(ctx),
+    questionList(ctx, groupId),
   );
 }
 
@@ -268,13 +274,41 @@ function questionForm(ctx: Ctx, groupId: string): HTMLElement {
   );
 }
 
-function questionList(ctx: Ctx): HTMLElement {
+function questionList(ctx: Ctx, groupId: string): HTMLElement {
   const questions = ctx.state.questions;
+
+  const fileInput = el('input', {
+    type: 'file',
+    accept: '.xlsx,.xls,.csv',
+    hidden: true,
+    onchange: (event: Event) => {
+      const input = event.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (file) void importQuestions(ctx, groupId, file);
+    },
+  });
 
   return el(
     'div',
     { class: 'card' },
-    el('h2', {}, 'Банк вопросов'),
+    el(
+      'div',
+      { class: 'card-head' },
+      el(
+        'div',
+        {},
+        el('h2', {}, 'Банк вопросов'),
+        el('p', { class: 'muted small' }, QUESTION_IMPORT_HINT),
+      ),
+      el(
+        'span',
+        { class: 'row-actions no-print' },
+        button('Шаблон XLSX', () => void downloadQuestionTemplate(), 'ghost'),
+        button('Импорт из файла', () => fileInput.click(), 'ghost'),
+        fileInput,
+      ),
+    ),
     questions.length === 0
       ? el('p', { class: 'muted' }, 'В банке пока нет вопросов.')
       : el(
@@ -320,6 +354,79 @@ function questionList(ctx: Ctx): HTMLElement {
           ),
         ),
   );
+}
+
+async function importQuestions(ctx: Ctx, groupId: string, file: File): Promise<void> {
+  void ctx.run(async () => {
+    let rows: string[][];
+
+    try {
+      rows = await readSheet(file);
+    } catch (error) {
+      ctx.notify(error instanceof Error ? error.message : String(error), 'error');
+      return;
+    }
+
+    const parsed = parseQuestions(rows);
+
+    if (parsed.errors.length > 0) {
+      await messageDialog({
+        title: 'Проверьте файл',
+        message: 'Импорт не начат: в файле есть ошибки.',
+        details: parsed.errors.slice(0, 12),
+        confirmLabel: 'Закрыть',
+      });
+      return;
+    }
+
+    const confirmed = await confirmDialog({
+      title: 'Импорт вопросов',
+      message:
+        'Добавить ' +
+        parsed.items.length +
+        ' вопросов в банк группы? Существующие вопросы не изменятся.',
+      confirmLabel: 'Импортировать',
+    });
+
+    if (!confirmed) return;
+
+    let done = 0;
+    const failures: string[] = [];
+
+    for (const item of parsed.items) {
+      try {
+        await examsApi.saveQuestion({
+          groupId,
+          kind: item.kind,
+          prompt: item.prompt,
+          options: item.options,
+          correct: item.correct,
+          points: item.points,
+        });
+        done += 1;
+      } catch (error) {
+        failures.push(
+          'Строка ' +
+            item.row +
+            ': ' +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    }
+
+    if (failures.length === 0) {
+      ctx.notify('Импортировано вопросов: ' + done);
+    } else {
+      await messageDialog({
+        title: 'Импорт завершён с ошибками',
+        message: 'Добавлено: ' + done + '. Не удалось: ' + failures.length + '.',
+        details: failures.slice(0, 12),
+        confirmLabel: 'Закрыть',
+      });
+    }
+
+    await ctx.refresh();
+  });
 }
 
 // ---------------------------------------------------------------------------

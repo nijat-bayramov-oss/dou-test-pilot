@@ -1,7 +1,9 @@
 import { supabase } from './supabase';
 import type {
+  GroupInvite,
   GroupMember,
   GroupOverview,
+  ImportInvitesResult,
   MemberRecord,
   MyRequest,
   PendingRequest,
@@ -43,6 +45,20 @@ export const api = {
 
   groupMembers: (groupId: string) =>
     rpc<GroupMember[]>('group_members_list', { p_group_id: groupId }),
+
+  groupInvites: (groupId: string) =>
+    rpc<GroupInvite[]>('group_invites_list', { p_group_id: groupId }),
+
+  importInvites: (groupId: string, students: { email: string; full_name: string }[]) =>
+    rpc<ImportInvitesResult>('import_group_invites', {
+      p_group_id: groupId,
+      p_students: students,
+    }),
+
+  deleteInvite: (inviteId: string) =>
+    rpc<null>('group_invite_delete', { p_invite_id: inviteId }),
+
+  claimInvites: () => rpc<number>('claim_group_invites'),
 
   membersList: () => rpc<MemberRecord[]>('members_list'),
   setRole: (userId: string, role: Role) =>

@@ -1,6 +1,12 @@
 import { api } from '../lib/api';
 import { ROLE_LABELS, type Role } from '../lib/types';
-import { badge, button, el, formatDate } from '../ui/dom';
+import { badge, button, confirmDialog, el, formatDate, messageDialog } from '../ui/dom';
+import {
+  STUDENT_IMPORT_HINT,
+  downloadStudentTemplate,
+  parseStudents,
+  readSheet,
+} from '../lib/importing';
 import type { Ctx, Tab } from '../app';
 import { bankTab, examsTab } from './bank';
 import { gradebookTab } from './gradebook';
@@ -163,14 +169,38 @@ function membersCard(ctx: Ctx): HTMLElement {
   const selected = ctx.state.selectedGroup;
   if (!selected) return el('div');
 
+  const fileInput = el('input', {
+    type: 'file',
+    accept: '.xlsx,.xls,.csv',
+    hidden: true,
+    onchange: (event: Event) => {
+      const input = event.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (file) void importStudents(ctx, selected.id, file);
+    },
+  });
+
   return el(
     'div',
     { class: 'card' },
     el(
       'div',
       { class: 'card-head' },
-      el('h2', {}, 'Участники: ' + selected.name),
-      button('Закрыть', () => ctx.closeGroup(), 'ghost'),
+      el(
+        'div',
+        {},
+        el('h2', {}, 'Участники: ' + selected.name),
+        el('p', { class: 'muted small' }, STUDENT_IMPORT_HINT),
+      ),
+      el(
+        'span',
+        { class: 'row-actions no-print' },
+        button('Шаблон XLSX', () => void downloadStudentTemplate(), 'ghost'),
+        button('Импорт учащихся', () => fileInput.click(), 'ghost'),
+        button('Закрыть', () => ctx.closeGroup(), 'ghost'),
+        fileInput,
+      ),
     ),
     ctx.state.groupMembers.length === 0
       ? el('p', { class: 'muted' }, 'В группе пока никто не состоит.')
@@ -202,7 +232,124 @@ function membersCard(ctx: Ctx): HTMLElement {
             ),
           ),
         ),
+    invitesBlock(ctx),
   );
+}
+
+function invitesBlock(ctx: Ctx): HTMLElement | null {
+  const invites = ctx.state.groupInvites;
+
+  if (invites.length === 0) return null;
+
+  return el(
+    'div',
+    { class: 'invite-block' },
+    el('h3', { class: 'section-title' }, 'Ожидают регистрации'),
+    el(
+      'p',
+      { class: 'muted small' },
+      'Эти учащиеся появятся в группе автоматически после регистрации с указанным email.',
+    ),
+    el(
+      'ul',
+      { class: 'plain-list' },
+      ...invites.map((invite) =>
+        el(
+          'li',
+          {},
+          el(
+            'div',
+            {},
+            el('span', { class: 'list-title' }, invite.full_name || 'Без имени'),
+            el('span', { class: 'muted small' }, invite.email),
+          ),
+          button(
+            'Удалить',
+            () => void removeInvite(ctx, invite.id),
+            'ghost',
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+async function importStudents(ctx: Ctx, groupId: string, file: File): Promise<void> {
+  void ctx.run(async () => {
+    let rows: string[][];
+
+    try {
+      rows = await readSheet(file);
+    } catch (error) {
+      ctx.notify(error instanceof Error ? error.message : String(error), 'error');
+      return;
+    }
+
+    const parsed = parseStudents(rows);
+
+    if (parsed.errors.length > 0) {
+      await messageDialog({
+        title: 'Проверьте файл',
+        message: 'Импорт не начат: в файле есть ошибки.',
+        details: parsed.errors.slice(0, 12),
+        confirmLabel: 'Закрыть',
+      });
+      return;
+    }
+
+    const confirmed = await confirmDialog({
+      title: 'Импорт учащихся',
+      message:
+        'Добавить ' +
+        parsed.items.length +
+        ' учащихся в группу «' +
+        (ctx.state.selectedGroup?.name ?? '') +
+        '»?',
+      confirmLabel: 'Импортировать',
+    });
+
+    if (!confirmed) return;
+
+    const result = await api.importInvites(
+      groupId,
+      parsed.items.map((item) => ({ email: item.email, full_name: item.full_name })),
+    );
+
+    ctx.notify(
+      'Добавлено в группу: ' +
+        result.added +
+        '. Приглашений до регистрации: ' +
+        result.invited +
+        '.',
+    );
+
+    if (ctx.state.selectedGroup) {
+      await ctx.selectGroup(ctx.state.selectedGroup);
+    }
+
+    await ctx.refresh();
+  });
+}
+
+async function removeInvite(ctx: Ctx, inviteId: string): Promise<void> {
+  const confirmed = await confirmDialog({
+    title: 'Удалить приглашение?',
+    message:
+      'Пользователь с этим email не будет автоматически добавлен в группу. Уже вступившие участники не затрагиваются.',
+    confirmLabel: 'Удалить',
+    danger: true,
+  });
+
+  if (!confirmed) return;
+
+  void ctx.run(async () => {
+    await api.deleteInvite(inviteId);
+    ctx.notify('Приглашение удалено');
+
+    if (ctx.state.selectedGroup) {
+      await ctx.selectGroup(ctx.state.selectedGroup);
+    }
+  });
 }
 
 function requestsTab(ctx: Ctx): HTMLElement {

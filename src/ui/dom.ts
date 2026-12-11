@@ -64,6 +64,93 @@ export function formatDate(iso: string | null): string {
   });
 }
 
+export interface DialogOptions {
+  title: string;
+  message?: string;
+  details?: string[];
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+
+/** Своё подтверждение вместо системного window.confirm с чёрным фоном. */
+export function confirmDialog(options: DialogOptions): Promise<boolean> {
+  return openDialog(options, true);
+}
+
+/** Информационное окно с одной кнопкой — например, список ошибок импорта. */
+export function messageDialog(options: DialogOptions): Promise<void> {
+  return openDialog(options, false).then(() => undefined);
+}
+
+function openDialog(options: DialogOptions, cancellable: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    let closed = false;
+
+    const finish = (value: boolean): void => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      previousFocus?.focus?.();
+      resolve(value);
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && cancellable) {
+        event.preventDefault();
+        finish(false);
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        finish(true);
+      }
+    };
+
+    const overlay = el('div', {
+      class: 'modal-overlay',
+      role: 'dialog',
+      'aria-modal': 'true',
+    });
+
+    const card = el(
+      'div',
+      { class: 'modal-card' },
+      el('h2', { class: 'modal-title' }, options.title),
+      options.message ? el('p', { class: 'modal-text' }, options.message) : null,
+      options.details && options.details.length > 0
+        ? el(
+            'ul',
+            { class: 'modal-list' },
+            ...options.details.map((line) => el('li', {}, line)),
+          )
+        : null,
+      el(
+        'div',
+        { class: 'modal-actions' },
+        cancellable
+          ? button(options.cancelLabel ?? 'Отмена', () => finish(false), 'ghost')
+          : null,
+        button(
+          options.confirmLabel ?? 'Понятно',
+          () => finish(true),
+          options.danger ? 'danger' : 'primary',
+        ),
+      ),
+    );
+
+    overlay.appendChild(card);
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay && cancellable) finish(false);
+    });
+
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+    (card.querySelector('.btn-primary, .btn-danger') as HTMLElement | null)?.focus();
+  });
+}
+
 let toastTimer: number | undefined;
 
 export function toast(message: string, kind: 'ok' | 'error' = 'ok'): void {
