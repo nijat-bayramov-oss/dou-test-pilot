@@ -1,9 +1,13 @@
 import { api } from '../lib/api';
+import { examsApi, type AttemptPolicy, type StudentExam } from '../lib/exams';
 import { STATUS_LABELS, type GroupOverview } from '../lib/types';
 import { badge, button, el, formatDate } from '../ui/dom';
 import type { Ctx } from '../app';
+import { attemptPage } from './exam';
 
 export function studentPage(ctx: Ctx): HTMLElement {
+  if (ctx.state.attempt) return attemptPage(ctx);
+
   const { groups, myRequests } = ctx.state;
   const mine = groups.filter((group) => group.is_member && group.status === 'active');
   const available = groups.filter((group) => group.status === 'active' && !group.is_member);
@@ -11,6 +15,7 @@ export function studentPage(ctx: Ctx): HTMLElement {
   return el(
     'div',
     { class: 'stack' },
+    examsSection(ctx),
     mine.length > 0
       ? sectionMyGroup(mine)
       : el(
@@ -26,8 +31,156 @@ export function studentPage(ctx: Ctx): HTMLElement {
     sectionAvailable(available, ctx),
     sectionRequest(ctx),
     myRequests.length > 0 ? sectionMyRequests(ctx) : null,
+    attemptsSection(ctx),
   );
 }
+
+// ---------------------------------------------------------------------------
+// Экзамены
+// ---------------------------------------------------------------------------
+
+function policyTone(policy: AttemptPolicy): string {
+  return policy === 'best' ? 'лучшая' : policy === 'first' ? 'первая' : 'последняя';
+}
+
+function examsSection(ctx: Ctx): HTMLElement {
+  const exams = ctx.state.studentExams;
+
+  return el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, 'Экзамены'),
+    exams.length === 0
+      ? el(
+          'p',
+          { class: 'muted' },
+          'Опубликованных экзаменов пока нет. Они появятся здесь, когда преподаватель опубликует работу для вашей группы.',
+        )
+      : el(
+          'ul',
+          { class: 'plain-list' },
+          ...exams.map((exam) => el('li', {}, ...examRow(ctx, exam))),
+        ),
+  );
+}
+
+function examRow(ctx: Ctx, exam: StudentExam): HTMLElement[] {
+  const open = Boolean(exam.open_attempt_id);
+  const exhausted = exam.max_attempts > 0 && exam.attempts_used >= exam.max_attempts && !open;
+
+  const info = el(
+    'div',
+    { class: 'grow' },
+    el(
+      'div',
+      { class: 'row-between' },
+      el('span', { class: 'list-title' }, exam.title),
+      el(
+        'span',
+        { class: 'row-actions' },
+        badge(exam.group_name, 'info'),
+        badge('учитывается: ' + policyTone(exam.attempt_policy), 'neutral'),
+      ),
+    ),
+    el(
+      'span',
+      { class: 'muted small' },
+      'Вопросов: ' +
+        exam.questions_count +
+        ' · макс. балл: ' +
+        exam.max_score +
+        ' · попыток: ' +
+        exam.attempts_used +
+        (exam.max_attempts > 0 ? ' из ' + exam.max_attempts : '') +
+        (exam.time_limit_minutes ? ' · ' + exam.time_limit_minutes + ' мин' : '') +
+        (exam.best_score !== null ? ' · лучший результат: ' + exam.best_score : ''),
+    ),
+  );
+
+  const action = open
+    ? button(
+        'Продолжить',
+        () => ctx.openAttempt(exam.open_attempt_id as string, exam, exam.open_deadline),
+        'primary',
+      )
+    : exhausted
+      ? badge('Попытки использованы', 'neutral')
+      : button(
+          'Начать попытку',
+          () =>
+            void ctx.run(async () => {
+              const rows = await examsApi.startAttempt(exam.id);
+              const started = rows[0];
+              if (!started) throw new Error('Не удалось начать попытку');
+              ctx.openAttempt(started.attempt_id, exam, started.deadline_at);
+            }),
+          'primary',
+        );
+
+  return [info, action];
+}
+
+function attemptsSection(ctx: Ctx): HTMLElement | null {
+  const attempts = ctx.state.myAttempts;
+  if (attempts.length === 0) return null;
+
+  return el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, 'Мои результаты'),
+    el(
+      'table',
+      { class: 'table' },
+      el(
+        'thead',
+        {},
+        el(
+          'tr',
+          {},
+          el('th', {}, 'Экзамен'),
+          el('th', {}, 'Попытка'),
+          el('th', {}, 'Статус'),
+          el('th', {}, 'Баллы'),
+          el('th', {}, 'Завершена'),
+        ),
+      ),
+      el(
+        'tbody',
+        {},
+        ...attempts.map((attempt) =>
+          el(
+            'tr',
+            {},
+            el(
+              'td',
+              {},
+              el('span', { class: 'list-title' }, attempt.exam_title),
+              el('span', { class: 'muted small' }, attempt.group_name),
+            ),
+            el('td', {}, '№' + attempt.attempt_no),
+            el(
+              'td',
+              {},
+              attempt.status === 'submitted'
+                ? badge('сдано', 'ok')
+                : badge('не завершена', 'warn'),
+            ),
+            el(
+              'td',
+              {},
+              attempt.score === null ? '—' : attempt.score + ' / ' + (attempt.max_score ?? 0),
+            ),
+            el('td', {}, attempt.submitted_at ? formatDate(attempt.submitted_at) : '—'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Группы
+// ---------------------------------------------------------------------------
 
 function sectionMyGroup(mine: GroupOverview[]): HTMLElement {
   return el(

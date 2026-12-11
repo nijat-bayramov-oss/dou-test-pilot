@@ -11,13 +11,37 @@ import {
   type PendingRequest,
   type SystemState,
 } from './lib/types';
+import {
+  examsApi,
+  type BankQuestion,
+  type ExamAttemptRow,
+  type ExamSummary,
+  type MyAttempt,
+  type StudentExam,
+  type TeacherQuestion,
+} from './lib/exams';
 import { APP_SUBTITLE, APP_TITLE } from './lib/config';
 import { badge, button, el, toast } from './ui/dom';
 import { authPage } from './pages/auth';
 import { studentPage } from './pages/student';
 import { staffPage } from './pages/staff';
+import { stopAttemptTimer } from './pages/exam';
 
-export type Tab = 'groups' | 'requests' | 'access';
+export type Tab = 'groups' | 'questions' | 'exams' | 'requests' | 'access';
+
+export interface ExamEditor {
+  exam: ExamSummary;
+  questions: TeacherQuestion[];
+  attempts: ExamAttemptRow[];
+  selectedIds: string[];
+}
+
+export interface ActiveAttempt {
+  id: string;
+  examTitle: string;
+  groupName: string;
+  deadlineAt: string | null;
+}
 
 export interface AppState {
   identity: Identity | null;
@@ -29,14 +53,27 @@ export interface AppState {
   tab: Tab;
   selectedGroup: GroupOverview | null;
   groupMembers: GroupMember[];
+  activeGroupId: string | null;
+  questions: BankQuestion[];
+  exams: ExamSummary[];
+  editor: ExamEditor | null;
+  studentExams: StudentExam[];
+  myAttempts: MyAttempt[];
+  attempt: ActiveAttempt | null;
 }
 
 export interface Ctx {
   state: AppState;
   refresh: () => Promise<void>;
   setTab: (tab: Tab) => void;
+  setActiveGroup: (groupId: string) => Promise<void>;
   selectGroup: (group: GroupOverview) => Promise<void>;
   closeGroup: () => void;
+  openExam: (examId: string) => Promise<void>;
+  closeExam: () => void;
+  openAttempt: (attemptId: string, exam: StudentExam, deadlineAt: string | null) => void;
+  cancelAttempt: () => void;
+  finishAttempt: () => void;
   run: (action: () => Promise<void>) => Promise<void>;
   notify: (message: string, kind?: 'ok' | 'error') => void;
   logout: () => Promise<void>;
@@ -52,6 +89,13 @@ const emptyState = (): AppState => ({
   tab: 'groups',
   selectedGroup: null,
   groupMembers: [],
+  activeGroupId: null,
+  questions: [],
+  exams: [],
+  editor: null,
+  studentExams: [],
+  myAttempts: [],
+  attempt: null,
 });
 
 export function startApp(): void {
@@ -62,6 +106,7 @@ export function startApp(): void {
   let busy = false;
 
   const paint = (): void => {
+    stopAttemptTimer();
     root.replaceChildren(renderHeader(ctx), renderMain(ctx));
   };
 
@@ -74,7 +119,17 @@ export function startApp(): void {
       state.tab = tab;
       state.selectedGroup = null;
       state.groupMembers = [];
-      paint();
+      state.editor = null;
+      state.questions = [];
+      state.exams = [];
+      void reload(true);
+    },
+    setActiveGroup: async (groupId) => {
+      state.activeGroupId = groupId;
+      state.questions = [];
+      state.exams = [];
+      state.editor = null;
+      await reload(true);
     },
     selectGroup: async (group) => {
       state.selectedGroup = group;
@@ -90,6 +145,33 @@ export function startApp(): void {
     closeGroup: () => {
       state.selectedGroup = null;
       state.groupMembers = [];
+      paint();
+    },
+    openExam: async (examId) => {
+      const exam = state.exams.find((item) => item.id === examId);
+      if (!exam) return;
+      state.editor = { exam, questions: [], attempts: [], selectedIds: [] };
+      await reload(true);
+    },
+    closeExam: () => {
+      state.editor = null;
+      void reload(true);
+    },
+    openAttempt: (attemptId, exam, deadlineAt) => {
+      state.attempt = {
+        id: attemptId,
+        examTitle: exam.title,
+        groupName: exam.group_name,
+        deadlineAt,
+      };
+      paint();
+    },
+    cancelAttempt: () => {
+      state.attempt = null;
+      paint();
+    },
+    finishAttempt: () => {
+      state.attempt = null;
       paint();
     },
     run: async (action) => {
@@ -112,45 +194,108 @@ export function startApp(): void {
   };
 
   const reload = async (shouldPaint: boolean): Promise<void> => {
-    const identity = await loadIdentity();
+    try {
+      const identity = await loadIdentity();
 
-    if (!identity) {
-      Object.assign(state, emptyState());
-      if (shouldPaint) paint();
-      return;
-    }
+      if (!identity) {
+        Object.assign(state, emptyState());
+        if (shouldPaint) paint();
+        return;
+      }
 
-    const [systemRows, groups] = await Promise.all([api.systemState(), api.groupsOverview()]);
-    const system = systemRows[0] ?? { has_owner: true, user_role: identity.role };
-    const role = system.user_role ?? identity.role;
-    const staff = isStaff(role);
+      const [systemRows, groups] = await Promise.all([api.systemState(), api.groupsOverview()]);
+      const system = systemRows[0] ?? { has_owner: true, user_role: identity.role };
+      const role = system.user_role ?? identity.role;
+      const staff = isStaff(role);
 
-    const [pending, myRequests, members] = await Promise.all([
-      staff ? api.pendingRequests() : Promise.resolve<PendingRequest[]>([]),
-      staff ? Promise.resolve<MyRequest[]>([]) : api.myRequests(),
-      role === 'owner' || role === 'admin' ? api.membersList() : Promise.resolve<MemberRecord[]>([]),
-    ]);
+      state.identity = { ...identity, role };
+      state.system = system;
+      state.groups = groups;
 
-    state.identity = { ...identity, role };
-    state.system = system;
-    state.groups = groups;
-    state.pending = pending;
-    state.myRequests = myRequests;
-    state.members = members;
+      if (staff) {
+        const [pending, members] = await Promise.all([
+          api.pendingRequests(),
+          role === 'owner' || role === 'admin'
+            ? api.membersList()
+            : Promise.resolve<MemberRecord[]>([]),
+        ]);
 
-    if (state.selectedGroup) {
-      const fresh = groups.find((group) => group.id === state.selectedGroup?.id) ?? null;
-      state.selectedGroup = fresh;
-      if (!fresh) state.groupMembers = [];
+        state.pending = pending;
+        state.members = members;
+        state.myRequests = [];
+
+        const selectable = groups.filter(
+          (group) =>
+            group.status === 'active' &&
+            (group.is_owner || role === 'owner' || role === 'admin'),
+        );
+
+        if (!state.activeGroupId || !selectable.some((g) => g.id === state.activeGroupId)) {
+          state.activeGroupId = selectable[0]?.id ?? null;
+        }
+
+        if (state.activeGroupId && state.tab === 'questions') {
+          state.questions = await examsApi.questions(state.activeGroupId);
+        }
+
+        if (state.activeGroupId && state.tab === 'exams') {
+          state.exams = await examsApi.examList(state.activeGroupId);
+
+          if (state.editor) {
+            const fresh = state.exams.find((exam) => exam.id === state.editor?.exam.id) ?? null;
+
+            if (!fresh) {
+              state.editor = null;
+            } else {
+              const [questions, attempts] = await Promise.all([
+                examsApi.examQuestionsTeacher(fresh.id),
+                examsApi.examAttempts(fresh.id),
+              ]);
+
+              state.editor = {
+                exam: fresh,
+                questions,
+                attempts,
+                selectedIds: questions
+                  .map((question) => question.source_question_id)
+                  .filter((id): id is string => Boolean(id)),
+              };
+            }
+          }
+        }
+      } else {
+        state.pending = [];
+        state.members = [];
+        state.tab = 'groups';
+
+        const [myRequests, exams, attempts] = await Promise.all([
+          api.myRequests(),
+          examsApi.studentExams(),
+          examsApi.myAttempts(),
+        ]);
+
+        state.myRequests = myRequests;
+        state.studentExams = exams;
+        state.myAttempts = attempts;
+      }
+
+      if (state.selectedGroup) {
+        const fresh = groups.find((group) => group.id === state.selectedGroup?.id) ?? null;
+        state.selectedGroup = fresh;
+        if (!fresh) state.groupMembers = [];
+      }
+    } catch (error) {
+      toast(errorText(error), 'error');
     }
 
     if (shouldPaint) paint();
   };
 
-  void reload(true).then(paint);
+  void reload(true);
 
-  // Реагируем на вход/выход в других вкладках
+  // Реагируем на возврат фокуса, но не мешаем прохождению экзамена.
   window.addEventListener('focus', () => {
+    if (state.attempt) return;
     void reload(true);
   });
 }

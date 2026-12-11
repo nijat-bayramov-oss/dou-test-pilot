@@ -1,7 +1,8 @@
 import { api } from '../lib/api';
 import { ROLE_LABELS, type Role } from '../lib/types';
 import { badge, button, el, formatDate } from '../ui/dom';
-import type { Ctx } from '../app';
+import type { Ctx, Tab } from '../app';
+import { bankTab, examsTab } from './bank';
 
 export function staffPage(ctx: Ctx): HTMLElement {
   const identity = ctx.state.identity;
@@ -14,21 +15,27 @@ export function staffPage(ctx: Ctx): HTMLElement {
     'nav',
     { class: 'tabs tabs-lg' },
     tabButton(ctx, 'groups', 'Группы'),
+    tabButton(ctx, 'questions', 'Банк вопросов'),
+    tabButton(ctx, 'exams', 'Экзамены'),
     tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
     isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
   );
 
   const body =
-    ctx.state.tab === 'requests'
-      ? requestsTab(ctx)
-      : ctx.state.tab === 'access' && isAdmin
-        ? accessTab(ctx)
-        : groupsTab(ctx);
+    ctx.state.tab === 'questions'
+      ? bankTab(ctx)
+      : ctx.state.tab === 'exams'
+        ? examsTab(ctx)
+        : ctx.state.tab === 'requests'
+          ? requestsTab(ctx)
+          : ctx.state.tab === 'access' && isAdmin
+            ? accessTab(ctx)
+            : groupsTab(ctx);
 
   return el('div', { class: 'stack' }, tabs, body);
 }
 
-function tabButton(ctx: Ctx, tab: 'groups' | 'requests' | 'access', label: string): HTMLElement {
+function tabButton(ctx: Ctx, tab: Tab, label: string): HTMLElement {
   return el(
     'button',
     {

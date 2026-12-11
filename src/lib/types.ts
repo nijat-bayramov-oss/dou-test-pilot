@@ -1,5 +1,6 @@
 export type Role = 'owner' | 'admin' | 'teacher' | 'student';
 export type GroupStatus = 'active' | 'archived';
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
 export type MembershipStatus = 'active' | 'removed';
 

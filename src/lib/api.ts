@@ -17,7 +17,7 @@ function normalizeError(message: string): string {
   return message.replace(/^ERROR:\s*/i, '').trim();
 }
 
-async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) {
     throw new Error(normalizeError(error.message));
