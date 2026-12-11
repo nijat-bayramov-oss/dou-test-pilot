@@ -5,6 +5,7 @@ import type { Ctx, Tab } from '../app';
 import { bankTab, examsTab } from './bank';
 import { gradebookTab } from './gradebook';
 import { attendanceTab } from './attendance';
+import { analyticsTab } from './analytics';
 
 export function staffPage(ctx: Ctx): HTMLElement {
   const identity = ctx.state.identity;
@@ -21,6 +22,7 @@ export function staffPage(ctx: Ctx): HTMLElement {
     tabButton(ctx, 'exams', 'Экзамены'),
     tabButton(ctx, 'gradebook', 'Ведомость'),
     tabButton(ctx, 'attendance', 'Посещаемость'),
+    tabButton(ctx, 'analytics', 'Аналитика'),
     tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
     isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
   );
@@ -34,7 +36,9 @@ export function staffPage(ctx: Ctx): HTMLElement {
           ? gradebookTab(ctx)
           : ctx.state.tab === 'attendance'
             ? attendanceTab(ctx)
-            : ctx.state.tab === 'requests'
+            : ctx.state.tab === 'analytics'
+              ? analyticsTab(ctx)
+              : ctx.state.tab === 'requests'
               ? requestsTab(ctx)
               : ctx.state.tab === 'access' && isAdmin
                 ? accessTab(ctx)

@@ -1,5 +1,6 @@
 import { api } from './lib/api';
 import { loadIdentity, signOut } from './lib/session';
+import { supabase } from './lib/supabase';
 import {
   isStaff,
   ROLE_LABELS,
@@ -13,6 +14,7 @@ import {
 } from './lib/types';
 import {
   examsApi,
+  type Analytics,
   type BankQuestion,
   type ExamAttemptRow,
   type ExamSummary,
@@ -39,6 +41,7 @@ export type Tab =
   | 'exams'
   | 'gradebook'
   | 'attendance'
+  | 'analytics'
   | 'requests'
   | 'access';
 export type StudentTab = 'exams' | 'group' | 'requests' | 'results' | 'attendance';
@@ -74,6 +77,7 @@ export interface AppState {
   editor: ExamEditor | null;
   gradebook: Gradebook | null;
   attendance: AttendanceMatrix | null;
+  analytics: Analytics | null;
   studentExams: StudentExam[];
   myAttempts: MyAttempt[];
   myAttendance: MyAttendanceRow[];
@@ -115,6 +119,7 @@ const emptyState = (): AppState => ({
   editor: null,
   gradebook: null,
   attendance: null,
+  analytics: null,
   studentExams: [],
   myAttempts: [],
   myAttendance: [],
@@ -129,6 +134,7 @@ export function startApp(): void {
   let busy = false;
   let reloadSeq = 0;
   let signingOut = false;
+  let authRetryAt = 0;
 
   const paint = (): void => {
     stopAttemptTimer();
@@ -149,6 +155,7 @@ export function startApp(): void {
       state.exams = [];
       state.gradebook = null;
       state.attendance = null;
+      state.analytics = null;
       void reload(true);
     },
     setStudentTab: (tab) => {
@@ -162,6 +169,7 @@ export function startApp(): void {
       state.editor = null;
       state.gradebook = null;
       state.attendance = null;
+      state.analytics = null;
       await reload(true);
     },
     selectGroup: async (group) => {
@@ -213,7 +221,10 @@ export function startApp(): void {
       try {
         await action();
       } catch (error) {
-        toast(errorText(error), 'error');
+        const message = errorText(error);
+        if (!(await handleAuthIssue(message))) {
+          toast(message, 'error');
+        }
       } finally {
         busy = false;
       }
@@ -320,11 +331,16 @@ export function startApp(): void {
         if (state.activeGroupId && state.tab === 'attendance') {
           state.attendance = await attendanceApi.matrix(state.activeGroupId);
         }
+
+        if (state.activeGroupId && state.tab === 'analytics') {
+          state.analytics = await examsApi.analytics(state.activeGroupId);
+        }
       } else {
         state.pending = [];
         state.members = [];
         state.gradebook = null;
         state.attendance = null;
+        state.analytics = null;
 
         const [myRequests, exams, attempts, attendance] = await Promise.all([
           api.myRequests(),
@@ -350,11 +366,48 @@ export function startApp(): void {
       }
     } catch (error) {
       if (seq !== reloadSeq) return;
-      toast(errorText(error), 'error');
+      const message = errorText(error);
+      if (await handleAuthIssue(message)) return;
+      toast(message, 'error');
     }
 
     if (shouldPaint && seq === reloadSeq) paint();
   };
+
+  /**
+   * Потеря сессии или гонка обновления токена выглядит как permission denied
+   * на RPC. В этом случае либо показываем вход, либо один раз пробуем
+   * перезагрузить данные — в зависимости от того, жива ли сессия.
+   */
+  const handleAuthIssue = async (message: string): Promise<boolean> => {
+    if (!isAuthIssue(message)) return false;
+
+    const identity = await loadIdentity().catch(() => null);
+
+    if (!identity) {
+      reloadSeq += 1;
+      Object.assign(state, emptyState());
+      paint();
+      return true;
+    }
+
+    if (Date.now() - authRetryAt > 5000) {
+      authRetryAt = Date.now();
+      window.setTimeout(() => void reload(true), 800);
+    } else {
+      toast('Не удалось получить данные. Проверьте интернет и повторите.', 'error');
+    }
+
+    return true;
+  };
+
+  // Выход в другой вкладке или сбой обновления токена должен сразу вернуть вход.
+  supabase.auth.onAuthStateChange((event) => {
+    if (event !== 'SIGNED_OUT') return;
+    reloadSeq += 1;
+    Object.assign(state, emptyState());
+    paint();
+  });
 
   void reload(true);
 
@@ -366,8 +419,19 @@ export function startApp(): void {
 }
 
 function errorText(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
+  const message = error instanceof Error ? error.message : String(error);
+
+  if (/failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(message)) {
+    return 'Нет связи с сервером. Проверьте интернет и повторите.';
+  }
+
+  return message;
+}
+
+function isAuthIssue(message: string): boolean {
+  return /permission denied for (function|table)|jwt|not authenticated|invalid claim/i.test(
+    message,
+  );
 }
 
 function renderHeader(ctx: Ctx): HTMLElement {

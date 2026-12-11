@@ -162,6 +162,61 @@ export interface Gradebook {
   students: GradebookStudent[];
 }
 
+export interface AnalyticsQuestion {
+  sort_order: number;
+  prompt: string;
+  kind: QuestionKind;
+  points: number;
+  answered: number;
+  correct: number;
+  correct_percent: number | null;
+}
+
+export interface AnalyticsExam {
+  id: string;
+  title: string;
+  status: ExamStatus;
+  published_at: string | null;
+  max_score: number;
+  policy: AttemptPolicy;
+  submitted_attempts: number;
+  counted_students: number;
+  average_percent: number | null;
+  best_percent: number | null;
+  pass_share: number | null;
+  questions: AnalyticsQuestion[];
+}
+
+export interface AnalyticsHardest {
+  exam_id: string;
+  exam_title: string;
+  prompt: string;
+  answered: number;
+  correct: number;
+  correct_percent: number;
+}
+
+export interface AnalyticsDistribution {
+  failing: number;
+  low: number;
+  medium: number;
+  high: number;
+}
+
+export interface Analytics {
+  group_id: string;
+  group_name: string;
+  students_count: number;
+  exams_count: number;
+  attempts_submitted: number;
+  students_attempted: number;
+  average_percent: number | null;
+  pass_share: number | null;
+  distribution: AnalyticsDistribution;
+  exams: AnalyticsExam[];
+  hardest: AnalyticsHardest[];
+}
+
 export interface SaveQuestionInput {
   groupId: string;
   id?: string | null;
@@ -260,4 +315,6 @@ export const examsApi = {
     rpc<ReviewRow[]>('attempt_review', { p_attempt_id: attemptId }),
 
   gradebook: (groupId: string) => rpc<Gradebook>('group_gradebook', { p_group_id: groupId }),
+
+  analytics: (groupId: string) => rpc<Analytics>('group_analytics', { p_group_id: groupId }),
 };
