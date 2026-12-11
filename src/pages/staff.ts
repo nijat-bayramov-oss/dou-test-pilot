@@ -4,6 +4,7 @@ import { badge, button, el, formatDate } from '../ui/dom';
 import type { Ctx, Tab } from '../app';
 import { bankTab, examsTab } from './bank';
 import { gradebookTab } from './gradebook';
+import { attendanceTab } from './attendance';
 
 export function staffPage(ctx: Ctx): HTMLElement {
   const identity = ctx.state.identity;
@@ -19,6 +20,7 @@ export function staffPage(ctx: Ctx): HTMLElement {
     tabButton(ctx, 'questions', 'Банк вопросов'),
     tabButton(ctx, 'exams', 'Экзамены'),
     tabButton(ctx, 'gradebook', 'Ведомость'),
+    tabButton(ctx, 'attendance', 'Посещаемость'),
     tabButton(ctx, 'requests', pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки'),
     isAdmin ? tabButton(ctx, 'access', 'Доступы') : null,
   );
@@ -30,11 +32,13 @@ export function staffPage(ctx: Ctx): HTMLElement {
         ? examsTab(ctx)
         : ctx.state.tab === 'gradebook'
           ? gradebookTab(ctx)
-          : ctx.state.tab === 'requests'
-            ? requestsTab(ctx)
-            : ctx.state.tab === 'access' && isAdmin
-              ? accessTab(ctx)
-              : groupsTab(ctx);
+          : ctx.state.tab === 'attendance'
+            ? attendanceTab(ctx)
+            : ctx.state.tab === 'requests'
+              ? requestsTab(ctx)
+              : ctx.state.tab === 'access' && isAdmin
+                ? accessTab(ctx)
+                : groupsTab(ctx);
 
   return el('div', { class: 'stack' }, tabs, body);
 }

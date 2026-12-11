@@ -21,6 +21,11 @@ import {
   type StudentExam,
   type TeacherQuestion,
 } from './lib/exams';
+import {
+  attendanceApi,
+  type AttendanceMatrix,
+  type MyAttendanceRow,
+} from './lib/attendance';
 import { APP_SUBTITLE, APP_TITLE } from './lib/config';
 import { badge, button, el, toast } from './ui/dom';
 import { authPage } from './pages/auth';
@@ -28,7 +33,15 @@ import { studentPage } from './pages/student';
 import { staffPage } from './pages/staff';
 import { stopAttemptTimer } from './pages/exam';
 
-export type Tab = 'groups' | 'questions' | 'exams' | 'gradebook' | 'requests' | 'access';
+export type Tab =
+  | 'groups'
+  | 'questions'
+  | 'exams'
+  | 'gradebook'
+  | 'attendance'
+  | 'requests'
+  | 'access';
+export type StudentTab = 'exams' | 'group' | 'requests' | 'results' | 'attendance';
 
 export interface ExamEditor {
   exam: ExamSummary;
@@ -52,6 +65,7 @@ export interface AppState {
   myRequests: MyRequest[];
   members: MemberRecord[];
   tab: Tab;
+  studentTab: StudentTab;
   selectedGroup: GroupOverview | null;
   groupMembers: GroupMember[];
   activeGroupId: string | null;
@@ -59,8 +73,10 @@ export interface AppState {
   exams: ExamSummary[];
   editor: ExamEditor | null;
   gradebook: Gradebook | null;
+  attendance: AttendanceMatrix | null;
   studentExams: StudentExam[];
   myAttempts: MyAttempt[];
+  myAttendance: MyAttendanceRow[];
   attempt: ActiveAttempt | null;
 }
 
@@ -68,6 +84,7 @@ export interface Ctx {
   state: AppState;
   refresh: () => Promise<void>;
   setTab: (tab: Tab) => void;
+  setStudentTab: (tab: StudentTab) => void;
   setActiveGroup: (groupId: string) => Promise<void>;
   selectGroup: (group: GroupOverview) => Promise<void>;
   closeGroup: () => void;
@@ -89,6 +106,7 @@ const emptyState = (): AppState => ({
   myRequests: [],
   members: [],
   tab: 'groups',
+  studentTab: 'exams',
   selectedGroup: null,
   groupMembers: [],
   activeGroupId: null,
@@ -96,8 +114,10 @@ const emptyState = (): AppState => ({
   exams: [],
   editor: null,
   gradebook: null,
+  attendance: null,
   studentExams: [],
   myAttempts: [],
+  myAttendance: [],
   attempt: null,
 });
 
@@ -126,7 +146,12 @@ export function startApp(): void {
       state.questions = [];
       state.exams = [];
       state.gradebook = null;
+      state.attendance = null;
       void reload(true);
+    },
+    setStudentTab: (tab) => {
+      state.studentTab = tab;
+      paint();
     },
     setActiveGroup: async (groupId) => {
       state.activeGroupId = groupId;
@@ -134,6 +159,7 @@ export function startApp(): void {
       state.exams = [];
       state.editor = null;
       state.gradebook = null;
+      state.attendance = null;
       await reload(true);
     },
     selectGroup: async (group) => {
@@ -271,21 +297,27 @@ export function startApp(): void {
         if (state.activeGroupId && state.tab === 'gradebook') {
           state.gradebook = await examsApi.gradebook(state.activeGroupId);
         }
+
+        if (state.activeGroupId && state.tab === 'attendance') {
+          state.attendance = await attendanceApi.matrix(state.activeGroupId);
+        }
       } else {
         state.pending = [];
         state.members = [];
-        state.tab = 'groups';
         state.gradebook = null;
+        state.attendance = null;
 
-        const [myRequests, exams, attempts] = await Promise.all([
+        const [myRequests, exams, attempts, attendance] = await Promise.all([
           api.myRequests(),
           examsApi.studentExams(),
           examsApi.myAttempts(),
+          attendanceApi.mine().catch((): MyAttendanceRow[] => []),
         ]);
 
         state.myRequests = myRequests;
         state.studentExams = exams;
         state.myAttempts = attempts;
+        state.myAttendance = attendance;
       }
 
       if (state.selectedGroup) {

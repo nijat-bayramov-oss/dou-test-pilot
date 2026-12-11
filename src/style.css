@@ -993,3 +993,229 @@ p {
     border: 1px solid var(--line);
   }
 }
+
+/* ---------- Посещаемость ---------- */
+
+.stat-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.attendance {
+  min-width: max-content;
+}
+
+.attendance th,
+.attendance td {
+  border-right: 1px solid #eef5fa;
+}
+
+.attendance .student-cell {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  z-index: 2;
+  min-width: 200px;
+  max-width: 260px;
+  text-align: left;
+}
+
+.attendance thead .student-cell {
+  z-index: 3;
+}
+
+.attendance tbody .student-cell {
+  font-weight: 600;
+}
+
+.attendance .lesson-col {
+  min-width: 130px;
+  max-width: 170px;
+  vertical-align: top;
+}
+
+.lesson-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mini-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mini-btn:hover {
+  background: var(--accent-soft);
+  border-color: #b9dceb;
+  color: var(--accent-strong);
+}
+
+.mini-btn.is-danger:hover {
+  background: var(--danger-soft);
+  border-color: #f0c9c1;
+  color: var(--danger);
+}
+
+.att-cell-wrap {
+  padding: 5px !important;
+  text-align: center;
+}
+
+.att-cell {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0;
+  background: #fff;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.05s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.att-cell:hover {
+  transform: translateY(-1px);
+}
+
+.att-cell.is-empty {
+  color: #b3c6d4;
+  border-style: dashed;
+}
+
+.att-cell.is-present {
+  background: var(--ok-soft);
+  border-color: #b7e2cd;
+  color: var(--ok);
+}
+
+.att-cell.is-late {
+  background: var(--warn-soft);
+  border-color: #f0d9ae;
+  color: var(--warn);
+}
+
+.att-cell.is-absent {
+  background: var(--danger-soft);
+  border-color: #f0c9c1;
+  color: var(--danger);
+}
+
+.att-cell.is-excused {
+  background: var(--accent-soft);
+  border-color: #b9dceb;
+  color: var(--accent-strong);
+}
+
+.att-cell.is-sick {
+  background: #f1ecfb;
+  border-color: #d8ccef;
+  color: #5b3fa0;
+}
+
+.att-totals-cell {
+  text-align: center;
+  min-width: 120px;
+}
+
+.att-totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+
+.att-total {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef3f7;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.att-total.is-present {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.att-total.is-late {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.att-total.is-absent {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.att-total.is-excused {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.att-total.is-sick {
+  background: #f1ecfb;
+  color: #5b3fa0;
+}
+
+.attendance tfoot th,
+.attendance tfoot td {
+  border-top: 2px solid var(--line);
+  padding-top: 10px;
+}
+
+.att-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  align-items: center;
+}
+
+.att-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.att-legend-item .att-cell {
+  cursor: default;
+}
+
+@media (max-width: 860px) {
+  .stat-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .attendance .student-cell {
+    min-width: 150px;
+  }
+}
+
+@media print {
+  .attendance .student-cell {
+    position: static;
+  }
+
+  .attendance .lesson-actions {
+    display: none;
+  }
+}

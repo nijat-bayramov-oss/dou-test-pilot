@@ -2,42 +2,87 @@ import { api } from '../lib/api';
 import { examsApi, type AttemptPolicy, type StudentExam } from '../lib/exams';
 import { STATUS_LABELS, type GroupOverview } from '../lib/types';
 import { badge, button, el, formatDate } from '../ui/dom';
-import type { Ctx } from '../app';
+import type { Ctx, StudentTab } from '../app';
 import { attemptPage } from './exam';
+import { studentAttendanceTab } from './attendance';
 
 export function studentPage(ctx: Ctx): HTMLElement {
   if (ctx.state.attempt) return attemptPage(ctx);
 
-  const { groups, myRequests } = ctx.state;
-  const mine = groups.filter((group) => group.is_member && group.status === 'active');
-  const available = groups.filter((group) => group.status === 'active' && !group.is_member);
+  return el('div', { class: 'stack' }, studentTabs(ctx), studentBody(ctx));
+}
+
+function studentTabs(ctx: Ctx): HTMLElement {
+  const pending = ctx.state.myRequests.filter((request) => request.status === 'pending').length;
+
+  return el(
+    'nav',
+    { class: 'tabs tabs-lg' },
+    studentTabButton(ctx, 'exams', 'Экзамены'),
+    studentTabButton(ctx, 'group', 'Моя группа'),
+    studentTabButton(ctx, 'requests', pending > 0 ? `Заявки (${pending})` : 'Заявки'),
+    studentTabButton(ctx, 'results', 'Результаты'),
+    studentTabButton(ctx, 'attendance', 'Посещаемость'),
+  );
+}
+
+function studentTabButton(ctx: Ctx, tab: StudentTab, label: string): HTMLElement {
+  return el(
+    'button',
+    {
+      type: 'button',
+      class: `tab${ctx.state.studentTab === tab ? ' is-active' : ''}`,
+      onclick: () => ctx.setStudentTab(tab),
+    },
+    label,
+  );
+}
+
+function studentBody(ctx: Ctx): HTMLElement {
+  switch (ctx.state.studentTab) {
+    case 'group':
+      return groupTab(ctx);
+    case 'requests':
+      return requestsTab(ctx);
+    case 'results':
+      return resultsTab(ctx);
+    case 'attendance':
+      return studentAttendanceTab(ctx);
+    default:
+      return examsTab(ctx);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Экзамены
+// ---------------------------------------------------------------------------
+
+function myGroups(ctx: Ctx): GroupOverview[] {
+  return ctx.state.groups.filter((group) => group.is_member && group.status === 'active');
+}
+
+function examsTab(ctx: Ctx): HTMLElement {
+  const mine = myGroups(ctx);
 
   return el(
     'div',
     { class: 'stack' },
-    examsSection(ctx),
-    mine.length > 0
-      ? sectionMyGroup(mine)
-      : el(
+    mine.length === 0
+      ? el(
           'div',
           { class: 'card notice' },
           el('h2', {}, 'Вы пока без группы'),
           el(
             'p',
             { class: 'muted' },
-            'Подайте заявку на вступление в существующую группу или предложите своё название — преподаватель рассмотрит её.',
+            'Экзамены появляются после того, как преподаватель одобрит заявку на вступление в группу.',
           ),
-        ),
-    sectionAvailable(available, ctx),
-    sectionRequest(ctx),
-    myRequests.length > 0 ? sectionMyRequests(ctx) : null,
-    attemptsSection(ctx),
+          button('Перейти к группам', () => ctx.setStudentTab('group'), 'primary'),
+        )
+      : null,
+    examsSection(ctx),
   );
 }
-
-// ---------------------------------------------------------------------------
-// Экзамены
-// ---------------------------------------------------------------------------
 
 function policyTone(policy: AttemptPolicy): string {
   return policy === 'best' ? 'лучшая' : policy === 'first' ? 'первая' : 'последняя';
@@ -120,67 +165,36 @@ function examRow(ctx: Ctx, exam: StudentExam): HTMLElement[] {
   return [info, action];
 }
 
-function attemptsSection(ctx: Ctx): HTMLElement | null {
-  const attempts = ctx.state.myAttempts;
-  if (attempts.length === 0) return null;
-
-  return el(
-    'div',
-    { class: 'card' },
-    el('h2', {}, 'Мои результаты'),
-    el(
-      'table',
-      { class: 'table' },
-      el(
-        'thead',
-        {},
-        el(
-          'tr',
-          {},
-          el('th', {}, 'Экзамен'),
-          el('th', {}, 'Попытка'),
-          el('th', {}, 'Статус'),
-          el('th', {}, 'Баллы'),
-          el('th', {}, 'Завершена'),
-        ),
-      ),
-      el(
-        'tbody',
-        {},
-        ...attempts.map((attempt) =>
-          el(
-            'tr',
-            {},
-            el(
-              'td',
-              {},
-              el('span', { class: 'list-title' }, attempt.exam_title),
-              el('span', { class: 'muted small' }, attempt.group_name),
-            ),
-            el('td', {}, '№' + attempt.attempt_no),
-            el(
-              'td',
-              {},
-              attempt.status === 'submitted'
-                ? badge('сдано', 'ok')
-                : badge('не завершена', 'warn'),
-            ),
-            el(
-              'td',
-              {},
-              attempt.score === null ? '—' : attempt.score + ' / ' + (attempt.max_score ?? 0),
-            ),
-            el('td', {}, attempt.submitted_at ? formatDate(attempt.submitted_at) : '—'),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Группы
 // ---------------------------------------------------------------------------
+
+function groupTab(ctx: Ctx): HTMLElement {
+  const mine = myGroups(ctx);
+  const available = ctx.state.groups.filter(
+    (group) => group.status === 'active' && !group.is_member,
+  );
+
+  return el(
+    'div',
+    { class: 'stack' },
+    mine.length > 0 ? sectionMyGroup(mine) : noGroupNotice(),
+    sectionAvailable(available, ctx),
+  );
+}
+
+function noGroupNotice(): HTMLElement {
+  return el(
+    'div',
+    { class: 'card notice' },
+    el('h2', {}, 'Вы пока без группы'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Подайте заявку на вступление в существующую группу или предложите своё название во вкладке «Заявки».',
+    ),
+  );
+}
 
 function sectionMyGroup(mine: GroupOverview[]): HTMLElement {
   return el(
@@ -237,6 +251,7 @@ function sectionAvailable(groups: GroupOverview[], ctx: Ctx): HTMLElement {
                         ctx.notify(
                           'Заявка отправлена. Доступ откроется после одобрения преподавателем.',
                         );
+                        ctx.setStudentTab('requests');
                         await ctx.refresh();
                       }),
                     'primary',
@@ -244,6 +259,19 @@ function sectionAvailable(groups: GroupOverview[], ctx: Ctx): HTMLElement {
             ),
           ),
         ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Заявки
+// ---------------------------------------------------------------------------
+
+function requestsTab(ctx: Ctx): HTMLElement {
+  return el(
+    'div',
+    { class: 'stack' },
+    sectionMyRequests(ctx),
+    sectionRequest(ctx),
   );
 }
 
@@ -279,59 +307,141 @@ function sectionRequest(ctx: Ctx): HTMLElement {
     el(
       'p',
       { class: 'muted' },
-      'Если вашей группы нет в списке, отправьте название. До одобрения преподавателем группа не появится и доступ к тестам не откроется.',
+      'Если вашей группы нет в списке, отправьте название. До одобрения преподавателем группа не появится и доступ к тестам не откроется. Если название совпадает с существующей группой, это будет заявка на вступление.',
     ),
     el('div', { class: 'inline-form' }, input, button('Отправить заявку', submit, 'primary')),
   );
 }
 
 function sectionMyRequests(ctx: Ctx): HTMLElement {
+  const requests = ctx.state.myRequests;
+
   return el(
     'div',
     { class: 'card' },
     el('h2', {}, 'Мои заявки'),
-    el(
-      'ul',
-      { class: 'plain-list' },
-      ...ctx.state.myRequests.map((request) =>
-        el(
-          'li',
-          {},
-          el(
-            'div',
-            {},
-            el('span', { class: 'list-title' }, request.proposed_name),
+    requests.length === 0
+      ? el(
+          'p',
+          { class: 'muted' },
+          'Заявок пока нет. Выберите группу во вкладке «Моя группа» или предложите новую ниже.',
+        )
+      : el(
+          'ul',
+          { class: 'plain-list' },
+          ...requests.map((request) =>
             el(
-              'span',
-              { class: 'muted small' },
-              (request.target_group_id ? 'вступление в группу' : 'новая группа') +
-                ' · от ' +
-                formatDate(request.created_at),
+              'li',
+              {},
+              el(
+                'div',
+                {},
+                el('span', { class: 'list-title' }, request.proposed_name),
+                el(
+                  'span',
+                  { class: 'muted small' },
+                  (request.target_group_id ? 'вступление в группу' : 'новая группа') +
+                    ' · от ' +
+                    formatDate(request.created_at),
+                ),
+              ),
+              el(
+                'span',
+                { class: 'row-actions' },
+                badge(
+                  STATUS_LABELS[request.status],
+                  request.status === 'approved'
+                    ? 'ok'
+                    : request.status === 'rejected'
+                      ? 'warn'
+                      : 'neutral',
+                ),
+                request.status === 'pending'
+                  ? button(
+                      'Отозвать',
+                      () =>
+                        void ctx.run(async () => {
+                          await api.withdrawRequest(request.id);
+                          ctx.notify('Заявка отозвана');
+                          await ctx.refresh();
+                        }),
+                      'ghost',
+                    )
+                  : null,
+              ),
             ),
           ),
+        ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Результаты
+// ---------------------------------------------------------------------------
+
+function resultsTab(ctx: Ctx): HTMLElement {
+  const attempts = ctx.state.myAttempts;
+
+  if (attempts.length === 0) {
+    return el(
+      'div',
+      { class: 'card' },
+      el('h2', {}, 'Мои результаты'),
+      el(
+        'p',
+        { class: 'muted' },
+        'Здесь появятся сданные работы с баллами и датами. Начните попытку во вкладке «Экзамены».',
+      ),
+    );
+  }
+
+  return el(
+    'div',
+    { class: 'card' },
+    el('h2', {}, 'Мои результаты'),
+    el(
+      'table',
+      { class: 'table' },
+      el(
+        'thead',
+        {},
+        el(
+          'tr',
+          {},
+          el('th', {}, 'Экзамен'),
+          el('th', {}, 'Попытка'),
+          el('th', {}, 'Статус'),
+          el('th', {}, 'Баллы'),
+          el('th', {}, 'Завершена'),
+        ),
+      ),
+      el(
+        'tbody',
+        {},
+        ...attempts.map((attempt) =>
           el(
-            'span',
-            { class: 'row-actions' },
-            badge(
-              STATUS_LABELS[request.status],
-              request.status === 'approved'
-                ? 'ok'
-                : request.status === 'rejected'
-                  ? 'warn'
-                  : 'neutral',
+            'tr',
+            {},
+            el(
+              'td',
+              {},
+              el('span', { class: 'list-title' }, attempt.exam_title),
+              el('span', { class: 'muted small' }, attempt.group_name),
             ),
-            request.status === 'pending'
-              ? button(
-                  'Отозвать',
-                  () =>
-                    void ctx.run(async () => {
-                      await api.withdrawRequest(request.id);
-                      ctx.notify('Заявка отозвана');
-                      await ctx.refresh();
-                    }),
-                  'ghost',
-                )
-              : null,
+            el('td', {}, '№' + attempt.attempt_no),
+            el(
+              'td',
+              {},
+              attempt.status === 'submitted'
+                ? badge('сдано', 'ok')
+                : badge('не завершена', 'warn'),
+            ),
+            el(
+              'td',
+              {},
+              attempt.score === null ? '—' : attempt.score + ' / ' + (attempt.max_score ?? 0),
+            ),
+            el('td', {}, attempt.submitted_at ? formatDate(attempt.submitted_at) : '—'),
           ),
         ),
       ),
