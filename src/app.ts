@@ -127,6 +127,8 @@ export function startApp(): void {
 
   const state = emptyState();
   let busy = false;
+  let reloadSeq = 0;
+  let signingOut = false;
 
   const paint = (): void => {
     stopAttemptTimer();
@@ -218,15 +220,27 @@ export function startApp(): void {
     },
     notify: (message, kind = 'ok') => toast(message, kind),
     logout: async () => {
-      await signOut();
-      Object.assign(state, emptyState());
-      paint();
+      signingOut = true;
+      reloadSeq += 1;
+      try {
+        await signOut();
+      } catch {
+        // Если сервер недоступен, локальную сессию всё равно очищаем и показываем вход.
+      } finally {
+        Object.assign(state, emptyState());
+        signingOut = false;
+        paint();
+      }
     },
   };
 
   const reload = async (shouldPaint: boolean): Promise<void> => {
+    const seq = ++reloadSeq;
+
     try {
       const identity = await loadIdentity();
+
+      if (seq !== reloadSeq) return;
 
       if (!identity) {
         Object.assign(state, emptyState());
@@ -235,6 +249,9 @@ export function startApp(): void {
       }
 
       const [systemRows, groups] = await Promise.all([api.systemState(), api.groupsOverview()]);
+
+      if (seq !== reloadSeq) return;
+
       const system = systemRows[0] ?? { has_owner: true, user_role: identity.role };
       const role = system.user_role ?? identity.role;
       const staff = isStaff(role);
@@ -254,6 +271,8 @@ export function startApp(): void {
         state.pending = pending;
         state.members = members;
         state.myRequests = [];
+
+        if (seq !== reloadSeq) return;
 
         const selectable = groups.filter(
           (group) =>
@@ -314,11 +333,15 @@ export function startApp(): void {
           attendanceApi.mine().catch((): MyAttendanceRow[] => []),
         ]);
 
+        if (seq !== reloadSeq) return;
+
         state.myRequests = myRequests;
         state.studentExams = exams;
         state.myAttempts = attempts;
         state.myAttendance = attendance;
       }
+
+      if (seq !== reloadSeq) return;
 
       if (state.selectedGroup) {
         const fresh = groups.find((group) => group.id === state.selectedGroup?.id) ?? null;
@@ -326,17 +349,18 @@ export function startApp(): void {
         if (!fresh) state.groupMembers = [];
       }
     } catch (error) {
+      if (seq !== reloadSeq) return;
       toast(errorText(error), 'error');
     }
 
-    if (shouldPaint) paint();
+    if (shouldPaint && seq === reloadSeq) paint();
   };
 
   void reload(true);
 
-  // Реагируем на возврат фокуса, но не мешаем прохождению экзамена.
+  // Реагируем на возврат фокуса, но не мешаем прохождению экзамена и выходу.
   window.addEventListener('focus', () => {
-    if (state.attempt) return;
+    if (state.attempt || signingOut) return;
     void reload(true);
   });
 }
