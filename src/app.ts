@@ -234,7 +234,7 @@ export function startApp(): void {
           state.activeGroupId = selectable[0]?.id ?? null;
         }
 
-        if (state.activeGroupId && state.tab === 'questions') {
+        if (state.activeGroupId && (state.tab === 'questions' || state.tab === 'exams')) {
           state.questions = await examsApi.questions(state.activeGroupId);
         }
 
