@@ -202,7 +202,9 @@ export function startApp(): void {
       try {
         const [members, invites] = await Promise.all([
           api.groupMembers(group.id),
-          api.groupInvites(group.id),
+          // Список приглашений появился в миграции 0008. Пока она не применена,
+          // участники должны открываться как обычно.
+          api.groupInvites(group.id).catch(() => [] as GroupInvite[]),
         ]);
         state.groupMembers = members;
         state.groupInvites = invites;

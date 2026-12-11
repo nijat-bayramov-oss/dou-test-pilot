@@ -269,7 +269,7 @@ begin
     raise exception 'Требуется вход';
   end if;
 
-  select lower(u.email) into v_email from auth.users u where u.id = auth.uid();
+  select lower(coalesce(auth.jwt() ->> 'email', '')) into v_email;
 
   if v_email is null then
     return 0;
