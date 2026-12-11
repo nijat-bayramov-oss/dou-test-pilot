@@ -102,10 +102,6 @@ function openDialog(options: DialogOptions, cancellable: boolean): Promise<boole
         event.preventDefault();
         finish(false);
       }
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        finish(true);
-      }
     };
 
     const overlay = el('div', {
