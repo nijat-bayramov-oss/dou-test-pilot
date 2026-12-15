@@ -137,6 +137,11 @@ function examRow(ctx: Ctx, exam: StudentExam): HTMLElement[] {
         { class: 'row-actions' },
         badge(exam.group_name, 'info'),
         badge('учитывается: ' + policyTone(exam.attempt_policy), 'neutral'),
+        exam.best_score !== null
+          ? exam.passed
+            ? badge('сдано', 'ok')
+            : badge('не сдано', 'warn')
+          : null,
       ),
     ),
     el(
@@ -146,6 +151,9 @@ function examRow(ctx: Ctx, exam: StudentExam): HTMLElement[] {
         exam.questions_count +
         ' · макс. балл: ' +
         exam.max_score +
+        ' · порог: ' +
+        (exam.pass_percent ?? 60) +
+        '%' +
         ' · попыток: ' +
         exam.attempts_used +
         (exam.max_attempts > 0 ? ' из ' + exam.max_attempts : '') +
@@ -494,6 +502,8 @@ function resultsList(
           el('th', {}, 'Попытка'),
           el('th', {}, 'Статус'),
           el('th', {}, 'Баллы'),
+          el('th', {}, 'Порог'),
+          el('th', {}, 'Итог'),
           el('th', {}, 'Завершена'),
           el('th', {}, ''),
         ),
@@ -516,13 +526,19 @@ function resultsList(
               'td',
               {},
               attempt.status === 'submitted'
-                ? badge('сдано', 'ok')
+                ? badge('завершена', 'ok')
                 : badge('не завершена', 'warn'),
             ),
             el(
               'td',
               {},
               attempt.score === null ? '—' : attempt.score + ' / ' + (attempt.max_score ?? 0),
+            ),
+            el('td', {}, (attempt.pass_percent ?? 60) + '%'),
+            el(
+              'td',
+              {},
+              attempt.passed ? badge('сдано', 'ok') : badge('не сдано', 'warn'),
             ),
             el('td', {}, attempt.submitted_at ? formatDate(attempt.submitted_at) : '—'),
             el(
@@ -566,6 +582,10 @@ function reviewCard(props: ReviewProps): HTMLElement {
           (attempt.score ?? 0) +
           ' / ' +
           (attempt.max_score ?? 0) +
+          ' · порог: ' +
+          (attempt.pass_percent ?? 60) +
+          '% · ' +
+          (attempt.passed ? 'сдано' : 'не сдано') +
           (attempt.submitted_at ? ' · завершена ' + formatDate(attempt.submitted_at) : ''),
       ),
     ),

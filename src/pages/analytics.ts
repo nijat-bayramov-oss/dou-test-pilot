@@ -9,8 +9,6 @@ import {
 import { badge, button, el, formatDate } from '../ui/dom';
 import { groupSelector, selectableGroups } from './bank';
 
-const PASS_THRESHOLD = 60;
-
 export function analyticsTab(ctx: Ctx): HTMLElement {
   const groups = selectableGroups(ctx);
 
@@ -65,9 +63,7 @@ function analyticsCard(ctx: Ctx, data: Analytics): HTMLElement {
           el(
             'p',
             { class: 'muted small' },
-            'Порог сдачи — ' +
-              PASS_THRESHOLD +
-              '%. Для средних учитывается та же попытка, что и в ведомости (правило экзамена).',
+            'Порог сдачи задаётся отдельно для каждой работы. Для средних учитывается та же попытка, что и в ведомости.',
           ),
         ),
         el(
@@ -106,7 +102,7 @@ function summary(data: Analytics): HTMLElement {
     stat(String(data.students_count), 'учащихся'),
     stat(String(data.exams_count), 'работ'),
     stat(percentText(data.average_percent), 'средний результат'),
-    stat(percentText(data.pass_share), 'сдали (≥ ' + PASS_THRESHOLD + '%)'),
+    stat(percentText(data.pass_share), 'сдали работы'),
   );
 }
 
@@ -124,10 +120,10 @@ function distributionCard(data: Analytics): HTMLElement {
   const total = dist.failing + dist.low + dist.medium + dist.high;
 
   const rows: { label: string; tone: string; value: number }[] = [
-    { label: '0–59% — ниже порога', tone: 'failing', value: dist.failing },
-    { label: '60–74% — удовлетворительно', tone: 'low', value: dist.low },
-    { label: '75–89% — хорошо', tone: 'medium', value: dist.medium },
-    { label: '90–100% — отлично', tone: 'high', value: dist.high },
+    { label: '0–59%', tone: 'failing', value: dist.failing },
+    { label: '60–74%', tone: 'low', value: dist.low },
+    { label: '75–89%', tone: 'medium', value: dist.medium },
+    { label: '90–100%', tone: 'high', value: dist.high },
   ];
 
   return el(
@@ -196,7 +192,10 @@ function examCard(exam: AnalyticsExam): HTMLElement {
           { class: 'muted small' },
           (exam.published_at ? 'опубликован ' + formatDate(exam.published_at) : 'без даты') +
             ' · макс. балл: ' +
-            exam.max_score,
+            exam.max_score +
+            ' · порог: ' +
+            (exam.pass_percent ?? 60) +
+            '%',
         ),
       ),
       el(

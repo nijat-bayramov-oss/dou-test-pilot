@@ -138,10 +138,8 @@ function summary(data: Gradebook): HTMLElement {
       groupAverage === null ? '—' : groupAverage.toFixed(1) + '%',
     ),
     stat(
-      'Сдано работ',
-      String(
-        data.exams.reduce((sum, exam) => sum + exam.submitted_count, 0),
-      ),
+      'Сдали работы',
+      String(data.exams.reduce((sum, exam) => sum + exam.passed_count, 0)),
     ),
   );
 }
@@ -223,7 +221,9 @@ function matrix(
               formatDate(exam.published_at) +
                 ' · макс. ' +
                 exam.max_score +
-                ' б. · ' +
+                ' б. · порог ' +
+                (exam.pass_percent ?? 60) +
+                '% · ' +
                 POLICY_LABELS[exam.policy],
             ),
             exam.status === 'archived' ? badge('архив', 'neutral') : null,
@@ -250,7 +250,7 @@ function matrix(
             el(
               'span',
               { class: 'muted small' },
-              'сдано: ' + exam.submitted_count + ' из ' + data.students.length,
+              'сдали: ' + exam.passed_count + ' из ' + data.students.length,
             ),
           ),
         ),
@@ -292,7 +292,7 @@ function matrixCell(
     content.push(
       el(
         'span',
-        { class: 'grade-value' },
+        { class: 'grade-value' + (cell?.passed === false ? ' is-failing' : '') },
         String(score),
         el('span', { class: 'grade-max' }, ' / ' + exam.max_score),
       ),
@@ -431,7 +431,9 @@ function legend(data: Gradebook): HTMLElement {
               formatDate(exam.published_at) +
                 ' · максимум ' +
                 exam.max_score +
-                ' б. · учитывается: ' +
+                ' б. · порог ' +
+                (exam.pass_percent ?? 60) +
+                '% · учитывается: ' +
                 POLICY_LABELS[exam.policy],
             ),
           ),
@@ -556,14 +558,16 @@ async function exportGradebook(data: Gradebook): Promise<void> {
   ];
 
   const examsSheet = XLSX.utils.aoa_to_sheet([
-    ['Работа', 'Дата', 'Максимум', 'Учитывается', 'Статус', 'Сдано', 'Средний %'],
+    ['Работа', 'Дата', 'Максимум', 'Порог, %', 'Учитывается', 'Статус', 'Сдано', 'Сдали', 'Средний %'],
     ...data.exams.map((exam) => [
       exam.title,
       shortDate(exam.published_at),
       exam.max_score,
+      exam.pass_percent ?? 60,
       POLICY_LABELS[exam.policy],
       exam.status === 'archived' ? 'в архиве' : 'опубликован',
       exam.submitted_count,
+      exam.passed_count,
       exam.average_percent ?? '',
     ]),
   ]);
@@ -571,8 +575,10 @@ async function exportGradebook(data: Gradebook): Promise<void> {
     { wch: 32 },
     { wch: 12 },
     { wch: 10 },
+    { wch: 10 },
     { wch: 18 },
     { wch: 13 },
+    { wch: 8 },
     { wch: 8 },
     { wch: 11 },
   ];

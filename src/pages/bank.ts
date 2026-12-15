@@ -5,6 +5,7 @@ import {
   KIND_LABELS,
   POLICY_LABELS,
   type AttemptPolicy,
+  type ExamSummary,
   type QuestionKind,
 } from '../lib/exams';
 import { badge, button, confirmDialog, el, formatDate, messageDialog } from '../ui/dom';
@@ -451,18 +452,20 @@ export function examsTab(ctx: Ctx): HTMLElement {
   );
 }
 
-function examForm(ctx: Ctx, groupId: string): HTMLElement {
+function examForm(ctx: Ctx, groupId: string, editing?: ExamSummary): HTMLElement {
   const title = el('input', {
     class: 'input',
     type: 'text',
     placeholder: 'Например: Контрольная работа №1',
     maxlength: '200',
+    value: editing?.title ?? '',
   });
 
   const instructions = el('textarea', {
     class: 'input',
     rows: '2',
     placeholder: 'Инструкция для учащихся (необязательно)',
+    value: editing?.instructions ?? '',
   });
 
   const timeLimit = el('input', {
@@ -471,13 +474,18 @@ function examForm(ctx: Ctx, groupId: string): HTMLElement {
     min: '1',
     max: '600',
     placeholder: 'Без ограничения',
+    value: editing?.time_limit_minutes ? String(editing.time_limit_minutes) : '',
   });
 
   const policy = el(
     'select',
     { class: 'select' },
     ...(['best', 'first', 'latest'] as AttemptPolicy[]).map((value) =>
-      el('option', { value, selected: value === 'best' }, POLICY_LABELS[value]),
+      el(
+        'option',
+        { value, selected: value === (editing?.attempt_policy ?? 'best') },
+        POLICY_LABELS[value],
+      ),
     ),
   );
 
@@ -486,13 +494,21 @@ function examForm(ctx: Ctx, groupId: string): HTMLElement {
     type: 'number',
     min: '0',
     max: '100',
-    value: '0',
+    value: String(editing?.max_attempts ?? 0),
+  });
+
+  const passPercent = el('input', {
+    class: 'input input-narrow',
+    type: 'number',
+    min: '1',
+    max: '100',
+    value: String(editing?.pass_percent ?? 60),
   });
 
   return el(
     'div',
     { class: 'card' },
-    el('h2', {}, 'Новый экзамен'),
+    el('h2', {}, editing ? 'Параметры экзамена' : 'Новый экзамен'),
     el(
       'div',
       { class: 'form' },
@@ -519,21 +535,29 @@ function examForm(ctx: Ctx, groupId: string): HTMLElement {
           el('span', {}, 'Попыток (0 — без лимита)'),
           maxAttempts,
         ),
+        el(
+          'label',
+          { class: 'field field-narrow' },
+          el('span', {}, 'Порог сдачи, %'),
+          passPercent,
+        ),
       ),
       button(
-        'Создать черновик',
+        editing ? 'Сохранить параметры' : 'Создать черновик',
         () =>
           void ctx.run(async () => {
             await examsApi.saveExam({
+              examId: editing?.id ?? null,
               groupId,
               title: title.value.trim(),
               instructions: instructions.value.trim(),
               timeLimit: timeLimit.value.trim() ? Number.parseInt(timeLimit.value, 10) : null,
               policy: policy.value as AttemptPolicy,
               maxAttempts: Number.parseInt(maxAttempts.value, 10) || 0,
+              passPercent: Number.parseInt(passPercent.value, 10) || 60,
             });
 
-            ctx.notify('Черновик создан — добавьте вопросы');
+            ctx.notify(editing ? 'Параметры сохранены' : 'Черновик создан — добавьте вопросы');
             await ctx.refresh();
           }),
         'primary',
@@ -564,6 +588,7 @@ function examList(ctx: Ctx): HTMLElement {
               el('th', {}, 'Статус'),
               el('th', {}, 'Вопросов'),
               el('th', {}, 'Макс. балл'),
+              el('th', {}, 'Порог'),
               el('th', {}, 'Сдач'),
               el('th', {}, ''),
             ),
@@ -587,6 +612,7 @@ function examList(ctx: Ctx): HTMLElement {
                 ),
                 el('td', {}, String(exam.questions_count)),
                 el('td', {}, String(exam.max_score)),
+                el('td', {}, (exam.pass_percent ?? 60) + '%'),
                 el('td', {}, String(exam.attempts_count)),
                 el(
                   'td',
@@ -652,6 +678,9 @@ function editorView(ctx: Ctx, editor: NonNullable<Ctx['state']['editor']>): HTML
               exam.questions_count +
               ' · макс. балл: ' +
               exam.max_score +
+              ' · порог: ' +
+              (exam.pass_percent ?? 60) +
+              '%' +
               ' · ' +
               POLICY_LABELS[exam.attempt_policy] +
               ' · ' +
@@ -680,6 +709,7 @@ function editorView(ctx: Ctx, editor: NonNullable<Ctx['state']['editor']>): HTML
             'Экзамен опубликован: состав вопросов зафиксирован. Правки в банке на него не влияют.',
           ),
     ),
+    isDraft ? examForm(ctx, ctx.state.activeGroupId ?? '', exam) : null,
     isDraft ? questionPicker(ctx, editor) : snapshotList(editor),
     attemptsCard(ctx, editor),
   );

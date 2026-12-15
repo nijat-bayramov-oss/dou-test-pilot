@@ -897,6 +897,10 @@ p {
   font-size: 0.85rem;
 }
 
+.grade-value.is-failing {
+  color: var(--danger);
+}
+
 .grade-max {
   font-weight: 500;
   color: var(--muted);

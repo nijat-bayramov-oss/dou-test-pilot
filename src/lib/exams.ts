@@ -23,6 +23,7 @@ export interface ExamSummary {
   time_limit_minutes: number | null;
   attempt_policy: AttemptPolicy;
   max_attempts: number;
+  pass_percent: number;
   status: ExamStatus;
   questions_count: number;
   max_score: number;
@@ -64,8 +65,10 @@ export interface StudentExam {
   max_attempts: number;
   questions_count: number;
   max_score: number;
+  pass_percent: number;
   attempts_used: number;
   best_score: number | null;
+  passed: boolean;
   open_attempt_id: string | null;
   open_deadline: string | null;
 }
@@ -101,6 +104,8 @@ export interface MyAttempt {
   submitted_at: string | null;
   score: number | null;
   max_score: number | null;
+  pass_percent: number;
+  passed: boolean;
 }
 
 export interface ReviewRow {
@@ -128,6 +133,7 @@ export interface GradebookAttempt {
 export interface GradebookCell {
   exam_id: string;
   score: number | null;
+  passed: boolean | null;
   attempts_count: number;
   in_progress: boolean;
   last_submitted_at: string | null;
@@ -150,8 +156,10 @@ export interface GradebookExam {
   published_at: string | null;
   max_score: number;
   policy: AttemptPolicy;
+  pass_percent: number;
   status: ExamStatus;
   submitted_count: number;
+  passed_count: number;
   average_percent: number | null;
 }
 
@@ -179,6 +187,7 @@ export interface AnalyticsExam {
   published_at: string | null;
   max_score: number;
   policy: AttemptPolicy;
+  pass_percent: number;
   submitted_attempts: number;
   counted_students: number;
   average_percent: number | null;
@@ -235,6 +244,7 @@ export interface SaveExamInput {
   timeLimit: number | null;
   policy: AttemptPolicy;
   maxAttempts: number;
+  passPercent: number;
 }
 
 export const KIND_LABELS: Record<QuestionKind, string> = {
@@ -282,6 +292,7 @@ export const examsApi = {
       p_time_limit: input.timeLimit,
       p_policy: input.policy,
       p_max_attempts: input.maxAttempts,
+      p_pass_percent: input.passPercent,
     }),
 
   setExamQuestions: (examId: string, questionIds: string[]) =>
