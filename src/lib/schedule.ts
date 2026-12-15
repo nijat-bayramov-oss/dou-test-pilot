@@ -27,6 +27,20 @@ export interface SaveLessonInput {
   room: string;
 }
 
+export interface CreateSeriesInput {
+  groupId: string;
+  date: string;
+  time: string | null;
+  topic: string;
+  room: string;
+  until: string;
+}
+
+export interface SeriesResult {
+  created: number;
+  skipped: number;
+}
+
 const WEEKDAYS = [
   'воскресенье',
   'понедельник',
@@ -56,6 +70,18 @@ export function todayIso(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Прибавляет к дате YYYY-MM-DD указанное число недель без сдвига часового пояса. */
+export function addWeeksIso(iso: string, weeks: number): string {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return iso;
+
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + weeks * 7);
+
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export const scheduleApi = {
   list: (groupId: string) => rpc<ScheduleRow[]>('group_lessons', { p_group_id: groupId }),
 
@@ -67,6 +93,16 @@ export const scheduleApi = {
       p_topic: input.topic,
       p_start_time: input.time || null,
       p_room: input.room,
+    }),
+
+  createSeries: (input: CreateSeriesInput) =>
+    rpc<SeriesResult>('lesson_series_create', {
+      p_group_id: input.groupId,
+      p_date: input.date,
+      p_topic: input.topic,
+      p_start_time: input.time || null,
+      p_room: input.room,
+      p_until: input.until,
     }),
 
   remove: (lessonId: string) => rpc<null>('lesson_delete', { p_lesson_id: lessonId }),

@@ -1,6 +1,7 @@
 import type { Ctx } from '../app';
 import { formatLessonDate } from '../lib/attendance';
 import {
+  addWeeksIso,
   formatTime,
   scheduleApi,
   todayIso,
@@ -113,6 +114,65 @@ function lessonForm(
 
   const editingId = editing?.id ?? null;
 
+  const repeatInput = el('input', {
+    type: 'checkbox',
+    checked: false,
+  });
+
+  const untilInput = el('input', {
+    class: 'input input-narrow',
+    type: 'date',
+    value: addWeeksIso(date.value, 8),
+    min: date.value,
+    max: '2100-12-31',
+  });
+
+  const repeatHint = el(
+    'span',
+    { class: 'muted small' },
+    'Каждую неделю по ' + weekdayRu(date.value) + ' — создастся серия занятий.',
+  );
+
+  const untilField = el(
+    'label',
+    { class: 'field field-narrow' },
+    el('span', {}, 'Повторять до'),
+    untilInput,
+  );
+
+  const repeatRow = el(
+    'div',
+    { class: 'schedule-repeat', hidden: true },
+    el('label', { class: 'check-row' }, repeatInput, el('span', {}, 'Повторять каждую неделю')),
+    untilField,
+    repeatHint,
+  );
+
+  let untilTouched = false;
+
+  const syncRepeat = (): void => {
+    repeatRow.hidden = !repeatInput.checked || Boolean(editingId);
+    untilField.hidden = !repeatInput.checked;
+    if (repeatInput.checked) {
+      untilInput.min = date.value;
+      repeatHint.textContent =
+        'Каждую неделю по ' + weekdayRu(date.value) + ' — создастся серия занятий.';
+    }
+  };
+
+  date.addEventListener('change', () => {
+    if (!untilTouched) untilInput.value = addWeeksIso(date.value, 8);
+    syncRepeat();
+  });
+
+  untilInput.addEventListener('change', () => {
+    untilTouched = true;
+  });
+
+  repeatInput.addEventListener('change', syncRepeat);
+
+  if (editingId) repeatRow.hidden = true;
+
   const submit = () =>
     void ctx.run(async () => {
       if (!date.value) {
@@ -120,16 +180,44 @@ function lessonForm(
         return;
       }
 
-      await scheduleApi.save({
-        lessonId: editingId,
-        groupId,
-        date: date.value,
-        time: time.value || null,
-        topic: topic.value.trim(),
-        room: room.value.trim(),
-      });
+      if (!editingId && repeatInput.checked) {
+        if (!untilInput.value) {
+          ctx.notify('Укажите дату окончания серии', 'error');
+          return;
+        }
 
-      ctx.notify(editingId ? 'Занятие обновлено' : 'Занятие добавлено в расписание');
+        if (untilInput.value < date.value) {
+          ctx.notify('Дата окончания раньше даты первого занятия', 'error');
+          return;
+        }
+
+        const result = await scheduleApi.createSeries({
+          groupId,
+          date: date.value,
+          time: time.value || null,
+          topic: topic.value.trim(),
+          room: room.value.trim(),
+          until: untilInput.value,
+        });
+
+        ctx.notify(
+          'Создано занятий: ' +
+            result.created +
+            (result.skipped > 0 ? '; пропущено дублей: ' + result.skipped : ''),
+        );
+      } else {
+        await scheduleApi.save({
+          lessonId: editingId,
+          groupId,
+          date: date.value,
+          time: time.value || null,
+          topic: topic.value.trim(),
+          room: room.value.trim(),
+        });
+
+        ctx.notify(editingId ? 'Занятие обновлено' : 'Занятие добавлено в расписание');
+      }
+
       await ctx.refresh();
     });
 
@@ -144,17 +232,26 @@ function lessonForm(
     el(
       'p',
       { class: 'muted small' },
-      'В один день можно добавить несколько занятий: укажите разное время. Полностью одинаковые записи не сохраняются.',
+      'В один день можно добавить несколько занятий: укажите разное время. Полностью одинаковые записи не сохраняются. Для регулярных пар отметьте «Повторять каждую неделю».',
     ),
     el(
       'div',
-      { class: 'form-row schedule-form' },
-      el('label', { class: 'field field-narrow' }, el('span', {}, 'Дата'), date),
-      el('label', { class: 'field field-narrow' }, el('span', {}, 'Время'), time),
-      el('label', { class: 'field grow' }, el('span', {}, 'Тема'), topic),
-      el('label', { class: 'field field-narrow' }, el('span', {}, 'Аудитория'), room),
-      button(editing ? 'Сохранить' : 'Добавить занятие', submit, 'primary'),
-      editing ? button('Отмена', onCancel, 'ghost') : null,
+      { class: 'form' },
+      el(
+        'div',
+        { class: 'form-row schedule-form' },
+        el('label', { class: 'field field-narrow' }, el('span', {}, 'Дата'), date),
+        el('label', { class: 'field field-narrow' }, el('span', {}, 'Время'), time),
+        el('label', { class: 'field grow' }, el('span', {}, 'Тема'), topic),
+        el('label', { class: 'field field-narrow' }, el('span', {}, 'Аудитория'), room),
+      ),
+      editingId ? null : repeatRow,
+      el(
+        'div',
+        { class: 'row-actions' },
+        button(editing ? 'Сохранить' : 'Добавить занятие', submit, 'primary'),
+        editing ? button('Отмена', onCancel, 'ghost') : null,
+      ),
     ),
   );
 }

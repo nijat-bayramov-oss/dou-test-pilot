@@ -1624,3 +1624,49 @@ p {
 .invite-block .plain-list {
   margin-top: 8px;
 }
+
+/* ---------- Черновик ответов и серии занятий ---------- */
+
+.exam-footer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exam-footer-info p {
+  margin: 0;
+}
+
+.draft-status {
+  min-height: 1.1em;
+}
+
+.draft-status.is-error {
+  color: var(--danger);
+}
+
+.schedule-repeat {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: #fbfdff;
+}
+
+.schedule-repeat[hidden],
+.schedule-repeat .field[hidden] {
+  display: none;
+}
+
+.schedule-repeat .check-row {
+  padding-bottom: 6px;
+}
+
+.schedule-repeat .muted {
+  padding-bottom: 8px;
+}

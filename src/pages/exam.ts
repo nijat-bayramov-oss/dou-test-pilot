@@ -21,6 +21,7 @@ export function attemptPage(ctx: Ctx): HTMLElement {
   let submitted = false;
 
   const timer = el('div', { class: 'timer' }, 'Без ограничения времени');
+  const draftStatus = el('span', { class: 'draft-status muted small' }, '');
   const list = el(
     'div',
     { class: 'stack' },
@@ -31,12 +32,73 @@ export function attemptPage(ctx: Ctx): HTMLElement {
 
   const deadline = attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : null;
 
+  let saveChain: Promise<void> = Promise.resolve();
+  let pendingSaves = 0;
+  const debounceTimers = new Map<string, number>();
+
+  const setDraftStatus = (text: string, isError = false): void => {
+    draftStatus.textContent = text;
+    draftStatus.classList.toggle('is-error', isError);
+  };
+
+  const saveNow = (questionId: string, value: AnswerValue): void => {
+    pendingSaves += 1;
+    setDraftStatus('Сохранение черновика…');
+
+    saveChain = saveChain
+      .then(async () => {
+        await examsApi.saveAnswer(attempt.id, questionId, value);
+        pendingSaves = Math.max(0, pendingSaves - 1);
+        if (pendingSaves === 0 && !submitted) {
+          setDraftStatus('Черновик сохранён');
+        }
+      })
+      .catch((error: unknown) => {
+        pendingSaves = Math.max(0, pendingSaves - 1);
+        if (submitted) return;
+        setDraftStatus(
+          'Черновик не сохранён: ' +
+            (error instanceof Error ? error.message : String(error)),
+          true,
+        );
+      });
+  };
+
+  const queueSave = (questionId: string, value: AnswerValue): void => {
+    const previous = debounceTimers.get(questionId);
+    if (previous !== undefined) window.clearTimeout(previous);
+
+    const id = window.setTimeout(() => {
+      debounceTimers.delete(questionId);
+      if (!submitted) saveNow(questionId, value);
+    }, 250);
+
+    debounceTimers.set(questionId, id);
+  };
+
+  const flushSaves = async (): Promise<void> => {
+    for (const [questionId, id] of Array.from(debounceTimers.entries())) {
+      window.clearTimeout(id);
+      debounceTimers.delete(questionId);
+      const value = answers.get(questionId);
+      if (value !== undefined) saveNow(questionId, value);
+    }
+
+    await saveChain;
+  };
+
   const submit = async (auto: boolean): Promise<void> => {
     if (submitted) return;
 
     submitted = true;
     stopAttemptTimer();
+
+    for (const id of debounceTimers.values()) window.clearTimeout(id);
+    debounceTimers.clear();
+
     submitButton.disabled = true;
+    draftStatus.classList.remove('is-error');
+    draftStatus.textContent = '';
 
     const payload = Array.from(answers.entries()).map(([question_id, value]) => ({
       question_id,
@@ -82,15 +144,34 @@ export function attemptPage(ctx: Ctx): HTMLElement {
     timer.classList.toggle('timer-low', left < 60_000);
   };
 
-  if (deadline !== null) {
-    updateTimer();
-    timerId = window.setInterval(updateTimer, 1000);
-  }
-
   const load = async (): Promise<void> => {
     try {
       const questions = await examsApi.attemptQuestions(attempt.id);
-      list.replaceChildren(...questions.map((question) => renderQuestion(question, answers)));
+
+      let restored = false;
+
+      for (const question of questions) {
+        const saved = readSaved(question);
+        if (saved !== undefined) {
+          answers.set(question.id, saved);
+          restored = true;
+        }
+      }
+
+      list.replaceChildren(
+        ...questions.map((question) =>
+          renderQuestion(question, answers, (value) => queueSave(question.id, value)),
+        ),
+      );
+
+      if (restored) setDraftStatus('Черновик восстановлен');
+
+      // Таймер запускаем только после загрузки вопросов и черновиков:
+      // иначе при уже истёкшем времени автосдача ушла бы с пустыми ответами.
+      if (deadline !== null) {
+        updateTimer();
+        timerId = window.setInterval(updateTimer, 1000);
+      }
     } catch (error) {
       list.replaceChildren(
         el(
@@ -121,7 +202,16 @@ export function attemptPage(ctx: Ctx): HTMLElement {
         'div',
         { class: 'exam-head-side' },
         timer,
-        button('Отложить', () => ctx.cancelAttempt(), 'ghost'),
+        button(
+          'Отложить',
+          () => {
+            void (async () => {
+              await flushSaves();
+              if (!submitted) ctx.cancelAttempt();
+            })();
+          },
+          'ghost',
+        ),
       ),
     ),
     el(
@@ -130,7 +220,7 @@ export function attemptPage(ctx: Ctx): HTMLElement {
       el(
         'p',
         { class: 'muted small' },
-        'Отвечайте на вопросы. Попытка засчитывается после нажатия «Сдать работу»; до этого можно отложить и вернуться.',
+        'Ответы автоматически сохраняются как черновик — можно отложить и вернуться, время при этом продолжает идти. Когда время выйдет, работа сдастся автоматически по сохранённым ответам.',
       ),
     ),
     list,
@@ -138,17 +228,47 @@ export function attemptPage(ctx: Ctx): HTMLElement {
       'div',
       { class: 'card exam-footer' },
       el(
-        'p',
-        { class: 'muted small' },
-        'Проверка выполняется на сервере: баллы нельзя изменить из браузера.',
+        'div',
+        { class: 'exam-footer-info' },
+        el(
+          'p',
+          { class: 'muted small' },
+          'Проверка выполняется на сервере: баллы нельзя изменить из браузера.',
+        ),
+        draftStatus,
       ),
       submitButton,
     ),
   );
 }
 
-function renderQuestion(question: AttemptQuestion, answers: Map<string, AnswerValue>): HTMLElement {
+function readSaved(question: AttemptQuestion): AnswerValue | undefined {
+  const raw = question.saved_answer;
+  if (raw === null || raw === undefined) return undefined;
+
+  if (question.kind === 'text') {
+    return typeof raw === 'string' ? raw : String(raw);
+  }
+
+  if (question.kind === 'single') {
+    const value = typeof raw === 'number' ? raw : Number(raw);
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  if (Array.isArray(raw)) {
+    return raw.map((item) => Number(item)).filter((item) => Number.isFinite(item));
+  }
+
+  return undefined;
+}
+
+function renderQuestion(
+  question: AttemptQuestion,
+  answers: Map<string, AnswerValue>,
+  onAnswer: (value: AnswerValue) => void,
+): HTMLElement {
   const body = el('div', { class: 'question-body' });
+  const saved = answers.get(question.id);
 
   if (question.kind === 'text') {
     const input = el('input', {
@@ -156,9 +276,13 @@ function renderQuestion(question: AttemptQuestion, answers: Map<string, AnswerVa
       type: 'text',
       placeholder: 'Ваш ответ',
       autocomplete: 'off',
-      oninput: (event: Event) => {
-        answers.set(question.id, (event.target as HTMLInputElement).value.trim());
-      },
+      value: typeof saved === 'string' ? saved : '',
+    });
+
+    input.addEventListener('input', () => {
+      const value = input.value.trim();
+      answers.set(question.id, value);
+      onAnswer(value);
     });
 
     body.appendChild(input);
@@ -167,7 +291,12 @@ function renderQuestion(question: AttemptQuestion, answers: Map<string, AnswerVa
       const input = el('input', {
         type: 'radio',
         name: 'q-' + question.id,
-        onchange: () => answers.set(question.id, index),
+        checked: saved === index,
+      });
+
+      input.addEventListener('change', () => {
+        answers.set(question.id, index);
+        onAnswer(index);
       });
 
       body.appendChild(
@@ -175,14 +304,18 @@ function renderQuestion(question: AttemptQuestion, answers: Map<string, AnswerVa
       );
     });
   } else {
-    const boxes: HTMLInputElement[] = question.options.map((option) => {
-      const input = el('input', { type: 'checkbox' });
+    const initial = Array.isArray(saved) ? saved : [];
+
+    const boxes: HTMLInputElement[] = question.options.map((option, index) => {
+      const input = el('input', { type: 'checkbox', checked: initial.includes(index) });
 
       input.addEventListener('change', () => {
-        answers.set(
-          question.id,
-          boxes.map((box, i) => (box.checked ? i : -1)).filter((i) => i >= 0),
-        );
+        const value = boxes
+          .map((box, boxIndex) => (box.checked ? boxIndex : -1))
+          .filter((boxIndex) => boxIndex >= 0);
+
+        answers.set(question.id, value);
+        onAnswer(value);
       });
 
       body.appendChild(el('label', { class: 'check-row' }, input, el('span', {}, option)));

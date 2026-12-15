@@ -1,6 +1,5 @@
 import { rpc } from './api';
 import type { Json } from './types';
-
 export type QuestionKind = 'single' | 'multiple' | 'text';
 export type ExamStatus = 'draft' | 'published' | 'archived';
 export type AttemptPolicy = 'first' | 'best' | 'latest';
@@ -80,6 +79,7 @@ export interface AttemptQuestion {
   prompt: string;
   options: string[];
   points: number;
+  saved_answer: Json | null;
 }
 
 export interface StartAttemptRow {
@@ -314,6 +314,13 @@ export const examsApi = {
 
   attemptQuestions: (attemptId: string) =>
     rpc<AttemptQuestion[]>('attempt_questions', { p_attempt_id: attemptId }),
+
+  saveAnswer: (attemptId: string, questionId: string, value: number | number[] | string) =>
+    rpc<null>('save_attempt_answer', {
+      p_attempt_id: attemptId,
+      p_question_id: questionId,
+      p_value: value,
+    }),
 
   submitAttempt: (
     attemptId: string,
