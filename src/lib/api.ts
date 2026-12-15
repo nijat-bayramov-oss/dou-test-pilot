@@ -46,6 +46,12 @@ export const api = {
   groupMembers: (groupId: string) =>
     rpc<GroupMember[]>('group_members_list', { p_group_id: groupId }),
 
+  removeGroupMember: (groupId: string, userId: string) =>
+    rpc<null>('group_member_remove', { p_group_id: groupId, p_user_id: userId }),
+
+  restoreGroupMember: (groupId: string, userId: string) =>
+    rpc<null>('group_member_restore', { p_group_id: groupId, p_user_id: userId }),
+
   groupInvites: (groupId: string) =>
     rpc<GroupInvite[]>('group_invites_list', { p_group_id: groupId }),
 

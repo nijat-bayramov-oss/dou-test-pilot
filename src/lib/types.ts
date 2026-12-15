@@ -46,6 +46,7 @@ export interface GroupMember {
   email: string | null;
   joined_at: string;
   status: MembershipStatus;
+  is_owner: boolean;
 }
 
 export interface GroupInvite {

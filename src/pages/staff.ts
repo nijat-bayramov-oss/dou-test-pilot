@@ -1,5 +1,5 @@
 import { api } from '../lib/api';
-import { ROLE_LABELS, type Role } from '../lib/types';
+import { ROLE_LABELS, type GroupMember, type Role } from '../lib/types';
 import { badge, button, confirmDialog, el, formatDate, messageDialog } from '../ui/dom';
 import {
   STUDENT_IMPORT_HINT,
@@ -169,6 +169,9 @@ function membersCard(ctx: Ctx): HTMLElement {
   const selected = ctx.state.selectedGroup;
   if (!selected) return el('div');
 
+  const active = ctx.state.groupMembers.filter((member) => member.status === 'active');
+  const removed = ctx.state.groupMembers.filter((member) => member.status !== 'active');
+
   const fileInput = el('input', {
     type: 'file',
     accept: '.xlsx,.xls,.csv',
@@ -202,7 +205,7 @@ function membersCard(ctx: Ctx): HTMLElement {
         fileInput,
       ),
     ),
-    ctx.state.groupMembers.length === 0
+    active.length === 0
       ? el('p', { class: 'muted' }, 'В группе пока никто не состоит.')
       : el(
           'table',
@@ -216,24 +219,114 @@ function membersCard(ctx: Ctx): HTMLElement {
               el('th', {}, 'ФИО'),
               el('th', {}, 'Email'),
               el('th', {}, 'Вступил'),
+              el('th', {}, ''),
             ),
           ),
           el(
             'tbody',
             {},
-            ...ctx.state.groupMembers.map((member) =>
+            ...active.map((member) =>
               el(
                 'tr',
                 {},
                 el('td', {}, member.full_name || '—'),
                 el('td', {}, member.email || '—'),
                 el('td', {}, formatDate(member.joined_at)),
+                el(
+                  'td',
+                  { class: 'cell-actions' },
+                  member.is_owner
+                    ? badge('владелец', 'info')
+                    : button(
+                        'Исключить',
+                        () => void excludeMember(ctx, selected.id, member),
+                        'ghost',
+                      ),
+                ),
               ),
             ),
           ),
         ),
+    removedBlock(ctx, selected.id, removed),
     invitesBlock(ctx),
   );
+}
+
+function removedBlock(ctx: Ctx, groupId: string, removed: GroupMember[]): HTMLElement | null {
+  if (removed.length === 0) return null;
+
+  return el(
+    'div',
+    { class: 'invite-block' },
+    el('h3', { class: 'section-title' }, 'Исключённые'),
+    el(
+      'p',
+      { class: 'muted small' },
+      'Не видят экзамены и материалы группы. Попытки и оценки сохранены — при восстановлении доступ вернётся вместе с прежними результатами.',
+    ),
+    el(
+      'ul',
+      { class: 'plain-list' },
+      ...removed.map((member) =>
+        el(
+          'li',
+          {},
+          el(
+            'div',
+            {},
+            el('span', { class: 'list-title' }, member.full_name || 'Без имени'),
+            el('span', { class: 'muted small' }, member.email || '—'),
+          ),
+          button(
+            'Вернуть',
+            () => void restoreMember(ctx, groupId, member),
+            'ghost',
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+async function excludeMember(ctx: Ctx, groupId: string, member: GroupMember): Promise<void> {
+  const confirmed = await confirmDialog({
+    title: 'Исключить учащегося?',
+    message:
+      (member.full_name || member.email || 'Учащийся') +
+      ' потеряет доступ к экзаменам этой группы. Незавершённые попытки будут закрыты, сданные работы и оценки сохранятся.',
+    confirmLabel: 'Исключить',
+    danger: true,
+  });
+
+  if (!confirmed) return;
+
+  void ctx.run(async () => {
+    await api.removeGroupMember(groupId, member.user_id);
+    ctx.notify('Учащийся исключён');
+    if (ctx.state.selectedGroup) {
+      await ctx.selectGroup(ctx.state.selectedGroup);
+    }
+  });
+}
+
+async function restoreMember(ctx: Ctx, groupId: string, member: GroupMember): Promise<void> {
+  const confirmed = await confirmDialog({
+    title: 'Вернуть учащегося?',
+    message:
+      (member.full_name || member.email || 'Учащийся') +
+      ' снова получит доступ к экзаменам группы. Прежние сданные работы и оценки сохранятся.',
+    confirmLabel: 'Вернуть',
+  });
+
+  if (!confirmed) return;
+
+  void ctx.run(async () => {
+    await api.restoreGroupMember(groupId, member.user_id);
+    ctx.notify('Учащийся возвращён в группу');
+    if (ctx.state.selectedGroup) {
+      await ctx.selectGroup(ctx.state.selectedGroup);
+    }
+  });
 }
 
 function invitesBlock(ctx: Ctx): HTMLElement | null {
